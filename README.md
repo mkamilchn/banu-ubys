@@ -37,6 +37,8 @@ python -m http.server 5173
 
 Öğrencilerin hepsi 2026-2027 Güz döneminde başlamış **1. sınıf** öğrencileridir (kayıt yılı 2026).
 
+Yönetim Bilişim Sistemleri (Ömer Seyfettin Uygulamalı Bilimler Fakültesi) 1. sınıf güz dersleri, gerçek ders planındaki kod, kredi ve AKTS değerleriyle girilmiştir (toplam 30 AKTS): YBS1101 Bilgisayar Programlamaya Giriş, YBS1102 Matematik I, YBS1103 Yönetim Bilişim Sistemlerine Giriş, YBS1104 Davranış Bilimleri, YBS1105 Genel İşletme, YBS1111 Bilgisayar Donanımı, TDI1101 Türk Dili I, YDI1101 Yabancı Dil I (İngilizce), KAR1101 Kariyer Planlama, AIT1101 Atatürk İlkeleri ve İnkılap Tarihi I. Ders saatleri de gerçek programa göre girilmiştir; öğretim üyesi adları ise hayalidir.
+
 Bir öğrenci "Parola Değiştir" ekranından şifresini değiştirirse, o hesapta artık yeni şifre geçerli olur.
 
 ---
@@ -78,9 +80,10 @@ Proje: **banu-ubys** (`https://xuksvjqcnofgbmvqtfrr.supabase.co`). Migration'lar
 | Tablo | İçerik | Kayıt sayısı |
 |---|---|---|
 | `bolumler` | 5 bölüm ve fakülteleri (YBS dahil) | 5 |
-| `ogretim_uyeleri` | Öğretim üyeleri ve danışmanlar | 17 |
+| `ogretim_uyeleri` | Öğretim üyeleri ve danışmanlar | 19 |
 | `ogrenciler` | Öğrenciler (`auth_id` ile Supabase Auth'a bağlı) | 50 |
-| `dersler` | 1. sınıf güz dersleri: AKTS, gün, saat, derslik, uzaktan / yüz yüze | 22 |
+| `dersler` | 1. sınıf güz dersleri: kredi, AKTS, öğretim türü (uzaktan / yüz yüze) | 28 |
+| `ders_saatleri` | Derslerin haftalık oturumları (bir ders haftada birden fazla saatte olabilir): gün, saat, derslik | 32 |
 | `kayitlar` | Öğrenci–ders kaydı ve devamsızlık | 300 |
 | `sinavlar` | Ara sınav, kısa sınav, final: ağırlık, sınav ve ilan tarihi | 66 |
 | `notlar` | Sınav notları (GM = girmedi) | 520 |

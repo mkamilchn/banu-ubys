@@ -167,7 +167,7 @@
   async function verileriYukle() {
     const [o, k, i, t, s, d] = await Promise.all([
       sb.from('ogrenciler').select('*, bolum:bolumler(*), danisman:ogretim_uyeleri(*)').maybeSingle(),
-      sb.from('kayitlar').select('id, devamsizlik, ders:dersler(*, hoca:ogretim_uyeleri(unvan, ad, soyad), sinavlar(*)), notlar(*)'),
+      sb.from('kayitlar').select('id, devamsizlik, ders:dersler(*, hoca:ogretim_uyeleri(unvan, ad, soyad), sinavlar(*), saatler:ders_saatleri(*)), notlar(*)'),
       sb.rpc('ders_istatistikleri'),
       sb.rpc('transkriptim'),
       sb.rpc('benim_siralamam'),
@@ -618,7 +618,12 @@
   function programSayfa() {
     const BAS = 8, BIT = 21, SAAT_H = 46;
     const dk = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
-    const dersler = aktifKayitlar(AKTIF).map((k) => k.ders).filter((d) => d.gun);
+    // Bir ders haftada birden fazla oturumda olabilir (ders_saatleri); her oturum ayrı blok olarak çizilir.
+    const dersler = aktifKayitlar(AKTIF).flatMap((k, renk) => {
+      const d = k.ders;
+      const oturumlar = d.saatler?.length ? d.saatler : d.gun ? [d] : [];
+      return oturumlar.map((s) => ({ kod: d.kod, ad: d.ad, gun: s.gun, baslangic: s.baslangic, bitis: s.bitis, derslik: s.derslik, renk }));
+    });
     const simdi = new Date();
     const bugunIdx = simdi.getDay() - 1; // 0 = Pazartesi
     const simdiDk = simdi.getHours() * 60 + simdi.getMinutes();
@@ -647,11 +652,18 @@
             <div class="gun-kolon ${gi === bugunIdx ? 'bugun' : ''}" style="height:${(BIT - BAS) * SAAT_H}px">
               ${gi === bugunIdx && simdiDk > BAS * 60 && simdiDk < BIT * 60 ? `<div class="simdi-cizgi" style="top:${((simdiDk - BAS * 60) / 60) * SAAT_H}px"></div>` : ''}
               ${dersler.filter((d) => d.gun - 1 === gi).map((d) => {
-                const i = dersler.indexOf(d);
+                const i = d.renk;
                 const top = ((dk(d.baslangic) - BAS * 60) / 60) * SAAT_H;
                 const h = ((dk(d.bitis) - dk(d.baslangic)) / 60) * SAAT_H;
-                return `<div class="ders-blok" style="top:${top}px;height:${h}px;background:${RENKLER[i % RENKLER.length]}">
-                  <b>${esc(d.kod)}</b>${esc(d.ad)}<br><span style="opacity:.85">${d.baslangic.slice(0, 5)}–${d.bitis.slice(0, 5)} · ${esc(d.derslik)}</span></div>`;
+                const saat = `${d.baslangic.slice(0, 5)}–${d.bitis.slice(0, 5)}`;
+                const baslik = `${d.kod} ${d.ad} · ${saat} · ${d.derslik}`;
+                // 1 saatten kısa oturumlar (ör. 45 dk) tek satırda gösterilir
+                if (dk(d.bitis) - dk(d.baslangic) < 60) {
+                  return `<div class="ders-blok kisa" title="${esc(baslik)}" style="top:${top}px;height:${h}px;background:${RENKLER[i % RENKLER.length]}">
+                    <b>${esc(d.kod)}</b><span style="opacity:.9">${saat} · ${esc(d.derslik)}</span></div>`;
+                }
+                return `<div class="ders-blok" title="${esc(baslik)}" style="top:${top}px;height:${h}px;background:${RENKLER[i % RENKLER.length]}">
+                  <b>${esc(d.kod)}</b>${esc(d.ad)}<br><span style="opacity:.85">${saat} · ${esc(d.derslik)}</span></div>`;
               }).join('')}
             </div>`).join('')}
         </div></div>
