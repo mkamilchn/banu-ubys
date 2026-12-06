@@ -1,9 +1,12 @@
-# BANÜ Öğrenci Bilgi Sistemi (UBYS benzeri) — Supabase
+# BANÜ Bilgi Sistemi (UBYS benzeri) — Supabase
 
-Bandırma Onyedi Eylül Üniversitesi temalı, **50 hayali öğrencinin** ders, sınav notu, ders programı ve danışman sohbetini gösteren öğrenci bilgi sistemi.
-Veritabanı, kimlik doğrulama, API ve canlı sohbet tamamen **Supabase** üzerinde çalışır.
+Bandırma Onyedi Eylül Üniversitesi temalı öğrenci ve öğretim üyesi bilgi sistemi.
+**50 hayali öğrenci** derslerini, notlarını, ders programını görür ve danışmanıyla yazışır; **19 hayali öğretim üyesi** not girer, itirazları sonuçlandırır ve danışmanı olduğu öğrencilerle mesajlaşır.
+Veritabanı, kimlik doğrulama, API ve canlı güncellemeler tamamen **Supabase** üzerinde çalışır.
 
 > Ödev / demo projesidir. Gerçek BANÜ sistemi değildir; tüm kişiler ve notlar hayalidir.
+
+Canlı adres: https://banu-ubys.vercel.app
 
 ---
 
@@ -20,12 +23,14 @@ python -m http.server 5173
 
 ## Giriş bilgileri (demo)
 
+Giriş ekranının üstündeki düğmeyle **Öğrenci** ya da **Öğretim Üyesi** girişi seçilir.
+
+### Öğrenci
+
 | Alan | Değer |
 |---|---|
 | E-posta | `<öğrenci no>@ogr.bandirma.edu.tr` (sadece öğrenci numarası da yazılabilir) |
 | Şifre | `Banu.2026` (50 hesabın hepsinde aynı) |
-
-Örnek öğrenci numaraları:
 
 | Bölüm | Numaralar |
 |---|---|
@@ -37,38 +42,76 @@ python -m http.server 5173
 
 Öğrencilerin hepsi 2026-2027 Güz döneminde başlamış **1. sınıf** öğrencileridir (kayıt yılı 2026).
 
-Yönetim Bilişim Sistemleri (Ömer Seyfettin Uygulamalı Bilimler Fakültesi) 1. sınıf güz dersleri, gerçek ders planındaki kod, kredi ve AKTS değerleriyle girilmiştir (toplam 30 AKTS): YBS1101 Bilgisayar Programlamaya Giriş, YBS1102 Matematik I, YBS1103 Yönetim Bilişim Sistemlerine Giriş, YBS1104 Davranış Bilimleri, YBS1105 Genel İşletme, YBS1111 Bilgisayar Donanımı, TDI1101 Türk Dili I, YDI1101 Yabancı Dil I (İngilizce), KAR1101 Kariyer Planlama, AIT1101 Atatürk İlkeleri ve İnkılap Tarihi I. Ders saatleri de gerçek programa göre girilmiştir; öğretim üyesi adları ise hayalidir.
+### Öğretim üyesi
 
-Bir öğrenci "Parola Değiştir" ekranından şifresini değiştirirse, o hesapta artık yeni şifre geçerli olur.
+| Alan | Değer |
+|---|---|
+| E-posta | `ad.soyad@bandirma.edu.tr` (sadece `ad.soyad` da yazılabilir; Türkçe harfler otomatik çevrilir) |
+| Şifre | `Hoca.2026` (19 hesabın hepsinde aynı) |
+
+| Öğretim üyesi | Kullanıcı adı | Bu dönemki dersleri | Danışmanı olduğu öğrenci |
+|---|---|---|---|
+| Prof. Dr. Selim KARAKAYA | `selim.karakaya` | BIL101, BIL103 | 3 |
+| Doç. Dr. Elif ÖZTÜRK | `elif.ozturk` | MAT101 | 3 |
+| Dr. Öğr. Üyesi Murat AKSOY | `murat.aksoy` | FIZ101 | 3 |
+| Doç. Dr. Levent YALÇIN | `levent.yalcin` | DUI101, DUI107 | 4 |
+| Dr. Öğr. Üyesi Burcu ERDEM | `burcu.erdem` | DUI103 | 3 |
+| Öğr. Gör. Kaan ÇAKIR | `kaan.cakir` | DUI105 | 3 |
+| Prof. Dr. Ayşe GÜNDOĞDU | `ayse.gundogdu` | SHB101, SHB107 | 4 |
+| Dr. Öğr. Üyesi Zeynep ARSLAN | `zeynep.arslan` | SHB103 | 3 |
+| Dr. Öğr. Üyesi Emre TÜRKMEN | `emre.turkmen` | SHB105 | 3 |
+| Doç. Dr. Serkan POLAT | `serkan.polat` | ISL101, ISL107, YBS1105 | 4 |
+| Dr. Öğr. Üyesi Gizem KORKMAZ | `gizem.korkmaz` | ISL103 | 3 |
+| Dr. Öğr. Üyesi Onur ŞİMŞEK | `onur.simsek` | ISL105 | 3 |
+| Öğr. Gör. Dr. Mehmet KAYA | `mehmet.kaya` | AIT1101, ATA101 | – |
+| Öğr. Gör. Selin DEMİRCİ | `selin.demirci` | TDI1101, TDİ101 | – |
+| Doç. Dr. Deniz AYDEMİR | `deniz.aydemir` | KAR1101, YBS1103 | 4 |
+| Dr. Öğr. Üyesi Cem YAVUZ | `cem.yavuz` | YBS1101, YBS1111 | 3 |
+| Dr. Öğr. Üyesi Ebru KILIÇ | `ebru.kilic` | YBS1102 | 3 |
+| Prof. Dr. Nilgün SEZER | `nilgun.sezer` | YBS1104 | – |
+| Öğr. Gör. Merve ACAR | `merve.acar` | YDI1101 | – |
+
+Sunum için iyi bir örnek: `deniz.aydemir` (YBS, bekleyen itiraz ve okunmamış öğrenci mesajı var) ya da `selim.karakaya`.
+
+Yönetim Bilişim Sistemleri (Ömer Seyfettin Uygulamalı Bilimler Fakültesi) 1. sınıf güz dersleri, gerçek ders planındaki kod, kredi ve AKTS değerleriyle girilmiştir (toplam 30 AKTS): YBS1101 Bilgisayar Programlamaya Giriş, YBS1102 Matematik I, YBS1103 Yönetim Bilişim Sistemlerine Giriş, YBS1104 Davranış Bilimleri, YBS1105 Genel İşletme, YBS1111 Bilgisayar Donanımı, TDI1101 Türk Dili I, YDI1101 Yabancı Dil I (İngilizce), KAR1101 Kariyer Planlama (uzaktan), AIT1101 Atatürk İlkeleri ve İnkılap Tarihi I. Ders saatleri de gerçek programa göre girilmiştir; öğretim üyesi adları ise hayalidir.
+
+Bir kullanıcı "Parola Değiştir" ekranından şifresini değiştirirse, o hesapta artık yeni şifre geçerli olur.
 
 ---
 
 ## Özellikler
 
-**Tasarım (verilen şablonun BANÜ uyarlaması)**
-- Giriş ekranında ve hoş geldin alanında **BANÜ kampüsü illüstrasyonu** (`img/kampus.webp`).
-- Bandırma için **canlı hava durumu** (Open-Meteo, 15 dakikada bir yenilenir). Kampüs görseli havaya göre değişir: karda gökyüzü griler, yer beyazlar ve kar yağar; yağmurda renkler solar ve yağmur yağar; siste kampüs puslanır. Akşam olunca görsel kararmaz, sadece hava rozetindeki ikon aya döner.
-- Hava rozetine tıklayınca **önizleme** modları sırayla gelir (canlı → kar → yağmur → açık); sunumda kar efektini göstermek için kar yağmasını beklemene gerek yok.
-- Üniversitenin logosu `img/banu-logo.png` dosyasından yüklenir. Dosya yoksa yerine basit bir SVG amblem çizilir.
+**Tasarım**
+- Giriş ekranında ve hoş geldin alanında **BANÜ kampüsü görseli** (`img/kampus.webp`).
+- Bandırma için **canlı hava durumu** (Open-Meteo, 15 dakikada bir yenilenir). Kampüs görseli havaya göre değişir: karda kar yağar, yağmurda yağmur yağar, siste kampüs puslanır.
+- Hava rozetine tıklayınca **önizleme** modları sırayla gelir (canlı → kar → yağmur → açık).
+- Animasyonlar: kartların sırayla belirmesi, sayıların sayarak artması, çubuk ve histogram dolumu, yumuşak sekme / pencere / bildirim geçişleri. İşletim sisteminde "hareketi azalt" açıksa animasyonlar kapanır.
+- Tarayıcının geri / ileri düğmeleri sekmeler arasında gezer; sekme adresi URL'de tutulur (`#notdurum` gibi).
+- Mobil uyumlu; yazdırma görünümü vardır.
 
-**Öğrenci işlemleri**
+**Öğrenci ekranları**
 | Ekran | Açıklama |
 |---|---|
-| Ana Sayfa / Derslerim | Dönem seçimi, ders kartları: sınav türü ve ağırlığı, not, sınıf ortalaması, ilan ve sınav tarihi, devamsızlık çubuğu, anlık ortalama |
+| Ana Sayfa / Derslerim | Ders kartları: sınav türü ve ağırlığı, not, sınıf ortalaması, ilan ve sınav tarihi, devamsızlık çubuğu, anlık ortalama |
 | Sınav analizi | Nota tıklayınca: sınıf dağılımı (histogram, "Sen" işaretli), en düşük ve en yüksek not, "senden düşük alanların oranı" |
 | Not Durum | Dönemin tüm notları, tahmini harf, durum (İyi gidiyor / Sınırda / Riskli), tüm sınav analizleri |
-| **Hedef Hesaplayıcı** | "Finalden kaç almalıyım?" Her harf notu için gereken puan; kaydırıcılarla dönem ortalaması ve **GNO tahmini** |
+| **Hedef Hesaplayıcı** | "Finalden kaç almalıyım?" Her harf notu için gereken puan; kaydırıcılarla dönem ortalaması ve GNO tahmini |
 | Ders Programı | Haftalık takvim, "şu an derstesin" ve "sıradaki ders" kutusu, şimdiki saat çizgisi |
-| Transkript | Dönem dönem harf notları, DNO, GNO, kazanılan AKTS, bölüm sıralaması; yazdır / PDF |
-| Sohbet | Danışmanla **Supabase Realtime** üzerinden canlı sohbet; anahtar kelimeye göre otomatik danışman yanıtı (veritabanı tetikleyicisi) |
-| Duyurular | Kategori filtresi, açılır içerik |
-| Kayıt Onay / Ders Seçme | Onaylı ders listesi, toplam AKTS |
-| Not İtiraz | Nota itiraz gönderme ve itiraz durumunu takip |
-| İletişim Güncelle, Parola Değiştir | Veritabanı fonksiyonu ve Supabase Auth ile |
-| Yemek Menüsü | Haftalık menü (Aralık 2026), kalori bilgisi |
-| Kart Para Yükleme | Bakiye, hareket geçmişi, demo yükleme (gerçek ödeme alınmaz) |
-| Kütüphane, Wi-Fi, Öğrenci Belgesi | Bilgi ekranları ve yazdırılabilir öğrenci belgesi |
-| Klavye kısayolları | `1`–`8` sekmeler, `M` menü, `?` yardım |
+| Transkript | Dönem dönem harf notları, DNO, GNO, kazanılan AKTS; yazdır / PDF |
+| Sohbet | Danışmanla **Supabase Realtime** üzerinden canlı sohbet |
+| Not İtiraz | Nota itiraz gönderme, durumunu ve öğretim üyesinin yanıtını takip |
+| Canlı not güncellemesi | Öğretim üyesi not girince öğrencinin ekranı kendiliğinden yenilenir ve bildirim çıkar |
+| Diğer | Duyurular, Kayıt Onay, Ders Seçme, İletişim Güncelle, Parola Değiştir, Yemek Menüsü, Kart Para Yükleme (demo), Kütüphane, Wi-Fi, Öğrenci Belgesi |
+
+**Öğretim üyesi ekranları**
+| Ekran | Açıklama |
+|---|---|
+| Ana Sayfa | Verdiği dersler: her sınavın ilan durumu, ortalaması ve kaç öğrencinin notunun girildiği; bekleyen itirazlar; bugünkü dersleri |
+| **Not Girişi** | Öğrenci × sınav tablosu. Notu yazınca satır ortalaması, harf notu, sınıf ortalaması ve not dağılımı anında güncellenir. `GM` = girmedi, kutuyu boşaltmak notu siler. `Enter` / ok tuşlarıyla hücreler arası gezinme, `Esc` hücreyi geri alır, `Ctrl+S` kaydeder. Kaydetmeden önce özet onayı; kaydedilmemiş değişiklik varken sekme değiştirme ya da sayfadan çıkma uyarısı. Öğrenci arama, CSV indirme, yazdırma |
+| **İtirazlar** | Bekleyen / sonuçlanan itirazlar. Kabul ederken yeni not yazılırsa öğrencinin notu da güncellenir; yanıt öğrenciye gösterilir |
+| **Danışmanlık** | Danışmanı olduğu öğrencilerle canlı sohbet, okunmamış mesaj sayacı, hazır yanıtlar, öğrencinin iletişim bilgileri ve ders bazında anlık ortalama / devamsızlık özeti |
+| Ders Programı, Duyurular | Haftalık ders programı ve duyurular |
+| Sınıf Listesi | Dersin öğrenci listesini ve notlarını CSV olarak indirme |
 
 ---
 
@@ -80,50 +123,62 @@ Proje: **banu-ubys** (`https://xuksvjqcnofgbmvqtfrr.supabase.co`). Migration'lar
 | Tablo | İçerik | Kayıt sayısı |
 |---|---|---|
 | `bolumler` | 5 bölüm ve fakülteleri (YBS dahil) | 5 |
-| `ogretim_uyeleri` | Öğretim üyeleri ve danışmanlar | 19 |
+| `ogretim_uyeleri` | Öğretim üyeleri ve danışmanlar (`auth_id` ile Supabase Auth'a bağlı) | 19 |
 | `ogrenciler` | Öğrenciler (`auth_id` ile Supabase Auth'a bağlı) | 50 |
 | `dersler` | 1. sınıf güz dersleri: kredi, AKTS, öğretim türü (uzaktan / yüz yüze) | 28 |
-| `ders_saatleri` | Derslerin haftalık oturumları (bir ders haftada birden fazla saatte olabilir): gün, saat, derslik | 32 |
+| `ders_saatleri` | Derslerin haftalık oturumları (bir ders haftada birden fazla saatte olabilir) | 32 |
 | `kayitlar` | Öğrenci–ders kaydı ve devamsızlık | 300 |
 | `sinavlar` | Ara sınav, kısa sınav, final: ağırlık, sınav ve ilan tarihi | 66 |
 | `notlar` | Sınav notları (GM = girmedi) | 520 |
-| `duyurular`, `yemek_menusu` | Duyurular, Aralık menüsü | 8 / 23 |
-| `mesajlar` | Danışman sohbeti (Realtime açık) | – |
-| `not_itirazlari`, `kart_hareketleri` | İtirazlar, kampüs kart hareketleri | – |
+| `not_itirazlari` | İtirazlar; öğretim üyesinin yanıtı ve sonuç tarihi | – |
+| `mesajlar` | Danışman sohbeti | – |
+| `duyurular`, `yemek_menusu`, `kart_hareketleri` | Duyurular, Aralık menüsü, kampüs kart hareketleri | – |
 
-Öğrenciler ilk dönemlerinde olduğu için henüz tamamlanmış dersleri ve GNO'ları yoktur. 2026-2027 Güz döneminde ara sınavlar ilan edilmiş, kısa sınavların bir kısmı ilan edilmiş, finaller ise Ocak 2027'de yapılacaktır.
+Kullanıcının rolü Supabase Auth'ta `app_metadata.rol` alanında tutulur (`ogrenci` / `hoca`). Bu alanı kullanıcı kendisi değiştiremez.
+
+Öğrenciler ilk dönemlerinde olduğu için henüz tamamlanmış dersleri ve GNO'ları yoktur. Ara sınavlar ilan edilmiş, kısa sınavların bir kısmı ilan edilmiş, finaller Ocak 2027'de yapılacaktır.
 
 Önceki veriler (2. sınıf, 2025 girişli 50 öğrenci) API'ye kapalı `yedek_2025_giris` şemasında yedek olarak durur.
 
 ### API (RPC fonksiyonları)
-Hepsi giriş yapmış öğrencinin **yalnızca kendi verisini** döndürür:
+Öğrenci için (yalnızca kendi verisini döndürür):
 - `transkriptim()`: ders ders ortalama, harf ve katsayı
 - `benim_siralamam()`: GNO, kazanılan AKTS, bölüm sıralaması
 - `ders_istatistikleri()`: sınıf ortalaması, en düşük / en yüksek not, yüzdelik dilim, 10'luk dağılım
 - `kart_bakiyem()`, `kart_yukle(p_tutar)`: kampüs kart işlemleri
 - `iletisim_guncelle(p_telefon, p_sehir)`
 
+Öğretim üyesi için:
+- `notlari_kaydet(p_notlar jsonb)`: toplu not girişi / düzeltme / silme. Her not için dersin o öğretim üyesine ait olduğunu ve notun 0–100 arasında olduğunu kontrol eder. Bir sınava ilk not girildiğinde sınav **ilan edilmiş** sayılır.
+- `itiraz_sonuclandir(p_itiraz_id, p_kabul, p_yanit, p_yeni_puan)`: itirazı kabul / ret eder, istenirse notu günceller.
+
 Tablolara ayrıca `supabase-js` ile doğrudan REST üzerinden erişilir (ör. `from('kayitlar').select('..., ders:dersler(..., sinavlar(*)), notlar(*)')`).
 
+Realtime: `mesajlar`, `notlar` ve `not_itirazlari` tablolarındaki değişiklikler ekranlara canlı yansır.
+
 ### Güvenlik
-- Tüm tablolarda **RLS (Row Level Security)** açıktır. Bir öğrenci yalnızca kendi kaydını, notlarını, mesajlarını ve kart hareketlerini görür.
-- Öğrenci, danışman adına ya da başka bir öğrenci adına mesaj yazamaz; not değiştiremez.
-- Sınıf ortalamaları, başkalarının notları gösterilmeden yalnızca toplu istatistik olarak döner.
+- Tüm tablolarda **RLS (Row Level Security)** açıktır.
+- Öğrenci yalnızca kendi kaydını, notlarını, mesajlarını ve kart hareketlerini görür; not değiştiremez, başkası adına mesaj yazamaz.
+- Öğretim üyesi yalnızca **kendi derslerindeki** ve **danışmanı olduğu** öğrencileri görür. Notları tabloya doğrudan yazamaz; yalnızca `notlari_kaydet` fonksiyonuyla ve sadece kendi derslerinin sınavlarına not girebilir. Yalnızca kendi derslerine gelen itirazları sonuçlandırabilir, yalnızca danışmanı olduğu öğrencilere mesaj yazabilir.
+- Sınıf ortalamaları öğrenciye başkalarının notları gösterilmeden yalnızca toplu istatistik olarak döner.
 - Tarayıcıdaki `publishable` anahtar herkese açık olacak şekilde tasarlanmıştır; verileri koruyan şey RLS kurallarıdır.
 - Not: Supabase güvenlik danışmanı "Leaked Password Protection" özelliğinin kapalı olduğunu bildiriyor. İstenirse panelde **Authentication → Settings** altından açılabilir (bu özellik ücretli planlarda bulunabilir).
 
 ### Harf notu tablosu
 AA 90+ · BA 85+ · BB 80+ · CB 75+ · CC 65+ · DC 58+ · DD 50+ · FD 40+ · FF 0+
-Yeni dönem ağırlıkları: Ara Sınav %30, Kısa Sınav %20, Final %50 (geçmiş dönemler: Ara %40, Final %60).
+Ağırlıklar: Ara Sınav %30, Kısa Sınav %20, Final %50.
 
 ---
 
 ## Dosyalar
 ```
-index.html        giriş ekranı + panel iskeleti
-js/config.js      Supabase adresi ve publishable anahtar
-js/art.js         Kampüs çizimi (SVG) ve logo yükleyici
-img/banu-logo.png Üniversite logosu (isteğe bağlı)
-img/kampus.webp   Kampüs illüstrasyonu
-js/app.js         uygulama mantığı (Auth, sorgular, RPC, Realtime)
+index.html          giriş ekranı + panel iskeleti (öğrenci ve öğretim üyesi aynı iskeleti kullanır)
+css/style.css       tüm stiller ve animasyonlar
+js/config.js        Supabase adresi ve publishable anahtar
+js/art.js           logo ve kampüs görseli yardımcıları
+js/app.js           ortak uygulama mantığı ve öğrenci paneli (Auth, sorgular, RPC, Realtime)
+js/hoca.js          öğretim üyesi paneli (not girişi, itirazlar, danışmanlık)
+img/banu-logo.webp  üniversite logosu (10 KB)
+img/favicon.png     sekme ikonu
+img/kampus.webp     kampüs görseli
 ```

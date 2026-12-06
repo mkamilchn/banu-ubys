@@ -1,6 +1,7 @@
 /* =========================================================
-   BANÜ Öğrenci Bilgi Sistemi — uygulama
+   BANÜ Bilgi Sistemi — uygulama
    Tüm veriler Supabase (PostgreSQL + Auth + Realtime) üzerinden gelir.
+   Öğrenci paneli bu dosyada; öğretim üyesi paneli js/hoca.js içindedir.
    ========================================================= */
 (() => {
   'use strict';
@@ -13,10 +14,10 @@
   const GUNLER = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma'];
   const DEVAM_SINIRI = 14; // ders saati (demo kuralı)
   const RENKLER = ['#2563eb', '#0891b2', '#7c3aed', '#d97706', '#db2777', '#16a34a'];
-  const SEKMELER = ['ana', 'sohbet', 'duyurular', 'notdurum', 'hedef', 'program', 'transkript', 'kayit'];
+  const AZ_HAREKET = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const S = {
-    ogr: null, kayitlar: [], ist: {}, transkript: [], siralama: null, duyurular: [],
+    rol: 'ogrenci', ogr: null, kayitlar: [], ist: {}, transkript: [], siralama: null, duyurular: [],
     sekme: 'ana', donem: AKTIF, kanal: null, mesajlar: [], mesajlarYuklendi: false,
     duyuruFiltre: 'Tümü', hedefler: {}, menuHaftaKaydir: 0,
   };
@@ -35,6 +36,8 @@
   const donemSira = (d) => { const [y, t] = d.split(' '); return parseInt(y, 10) * 2 + (t === 'Bahar' ? 1 : 0); };
   const harfRozet = (h, ek = '') => (h ? `<span class="harf-rozet h-${h}">${h}${ek}</span>` : '');
   const isoGun = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  // Sayı: animasyonla 0'dan sayarak gösterilir (data-sayac)
+  const sayi = (n, ondalik = 0) => `<span data-sayac="${n}" data-ondalik="${ondalik}">${Number(n).toFixed(ondalik)}</span>`;
 
   function fmtTarih(ts, { saat = true, satir = false } = {}) {
     if (!ts) return '';
@@ -48,13 +51,17 @@
   function toast(mesaj, tip = 'ok') {
     const el = document.createElement('div');
     el.className = 'toast ' + (tip === 'hata' ? 'hata-t' : 'ok');
+    el.setAttribute('role', tip === 'hata' ? 'alert' : 'status');
     el.innerHTML = `<i class="fa-solid ${tip === 'hata' ? 'fa-circle-exclamation' : 'fa-circle-check'}"></i><span>${esc(mesaj)}</span>`;
     $('#toastlar').append(el);
-    setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3400);
+    setTimeout(() => { el.classList.add('gidiyor'); setTimeout(() => el.remove(), 260); }, tip === 'hata' ? 5000 : 3400);
   }
 
+  /* ---------------- modal ---------------- */
+  let modalOncekiOdak = null;
   function modalAc(baslik, ikon, govde, { genis = false } = {}) {
-    modalKapat();
+    modalKapat(true);
+    modalOncekiOdak = document.activeElement;
     const arka = document.createElement('div');
     arka.className = 'modal-arka';
     arka.innerHTML = `
@@ -65,34 +72,126 @@
       </div>`;
     arka.addEventListener('click', (e) => { if (e.target === arka || e.target.closest('.kapat')) modalKapat(); });
     document.body.append(arka);
+    const odak = $('.modal-govde input:not([disabled]), .modal-govde textarea, .modal-govde select', arka) || $('.kapat', arka);
+    setTimeout(() => odak?.focus({ preventScroll: true }), 30);
     return $('.modal-govde', arka);
   }
-  const modalKapat = () => $$('.modal-arka').forEach((m) => m.remove());
+  function modalKapat(hemen = false) {
+    $$('.modal-arka').forEach((m) => {
+      if (m.dataset.kapaniyor) return;
+      m.dataset.kapaniyor = '1';
+      m._kapaninca?.();
+      if (hemen || AZ_HAREKET.matches) m.remove();
+      else { m.classList.add('kapaniyor'); setTimeout(() => m.remove(), 160); }
+    });
+    if (!hemen && modalOncekiOdak?.isConnected) modalOncekiOdak.focus({ preventScroll: true });
+    if (!hemen) modalOncekiOdak = null;
+  }
+  // Onay penceresi: Promise<boolean>
+  function onayla({ baslik, mesaj, evet = 'Tamam', hayir = 'Vazgeç', tehlike = false, ikon = 'fa-solid fa-circle-question' }) {
+    return new Promise((coz) => {
+      const g = modalAc(baslik, ikon, `
+        <div class="onay-metin">${mesaj}</div>
+        <div class="onay-alt">
+          <button type="button" class="btn cerceve" data-onay="0">${esc(hayir)}</button>
+          <button type="button" class="btn ${tehlike ? 'kirmizi' : 'birincil'}" data-onay="1">${esc(evet)}</button>
+        </div>`);
+      const arka = g.closest('.modal-arka');
+      let bitti = false;
+      const bitir = (v) => { if (!bitti) { bitti = true; coz(v); } };
+      arka._kapaninca = () => bitir(false);
+      $$('[data-onay]', g).forEach((b) => b.addEventListener('click', () => { bitir(b.dataset.onay === '1'); modalKapat(); }));
+      setTimeout(() => $('[data-onay="1"]', g)?.focus(), 40);
+    });
+  }
 
   function supabaseHata(error, varsayilan = 'İşlem başarısız oldu.') {
     console.error(error);
     if (!error) return varsayilan;
     if (error.code === '23505') return 'Bu kayıt zaten mevcut.';
+    if (/failed to fetch|network/i.test(error.message || '')) return 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.';
     return error.message || varsayilan;
   }
 
-  /* ---------------- tema ---------------- */
-  // Koyu (gece) tema kapatıldı: site her zaman açık temada görünür.
-  document.documentElement.classList.remove('koyu');
-  localStorage.removeItem('ubys-tema');
-  function temaIkonu() {}
+  function csvIndir(dosya, satirlar) {
+    const hucre = (h) => { const s = String(h ?? ''); return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const metin = '﻿' + satirlar.map((r) => r.map(hucre).join(';')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([metin], { type: 'text/csv;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: dosya });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ---------------- animasyonlar ---------------- */
+  // .kademeli kapsayıcıların çocukları sırayla belirir; [data-sayac] sayıları 0'dan sayar.
+  function animasyonlar(kap = document) {
+    if (!kap) return;
+    $$('.kademeli, .cipler', kap).forEach((k) => [...k.children].forEach((c, i) => c.style.setProperty('--sira', i)));
+    if (kap.matches?.('.kademeli, .cipler')) [...kap.children].forEach((c, i) => c.style.setProperty('--sira', i));
+    if (AZ_HAREKET.matches) return;
+    $$('[data-sayac]', kap).forEach((el) => {
+      const hedef = Number(el.dataset.sayac), ond = +el.dataset.ondalik || 0;
+      if (!isFinite(hedef) || hedef === 0) return;
+      const bas = performance.now(), sure = 700;
+      const adim = (t) => {
+        const p = Math.min(1, (t - bas) / sure);
+        el.textContent = (hedef * (1 - Math.pow(1 - p, 3))).toFixed(ond);
+        if (p < 1 && el.isConnected) requestAnimationFrame(adim);
+      };
+      requestAnimationFrame(adim);
+    });
+  }
 
   /* =========================================================
      GİRİŞ / ÇIKIŞ
      ========================================================= */
+  const GIRIS = {
+    ogrenci: {
+      sistem: 'Öğrenci Bilgi Sistemi', baslik: 'Öğrenci Girişi', aciklama: 'Kurumsal öğrenci e-postan ve şifrenle giriş yap.',
+      etiket: 'Öğrenci E-postası', yer: 'ogrencino@ogr.bandirma.edu.tr', ipucu: 'Sadece öğrenci numaranı da yazabilirsin.',
+      slogan: 'Derslerin, sınav notların, ders programın ve danışmanın tek ekranda.', uzanti: C.OGRENCI_EPOSTA_UZANTISI,
+    },
+    hoca: {
+      sistem: 'Akademik Bilgi Sistemi', baslik: 'Öğretim Üyesi Girişi', aciklama: 'Kurumsal e-posta adresiniz ve şifrenizle giriş yapın.',
+      etiket: 'Kurumsal E-posta', yer: 'ad.soyad@bandirma.edu.tr', ipucu: 'Sadece ad.soyad kısmını da yazabilirsiniz.',
+      slogan: 'Not girişi, not itirazları, danışmanlık ve ders programınız tek ekranda.', uzanti: C.HOCA_EPOSTA_UZANTISI,
+    },
+  };
+  let girisRol = localStorage.getItem('ubys-giris-rol') === 'hoca' ? 'hoca' : 'ogrenci';
+
+  function girisRolSec(rol, animasyon = true) {
+    girisRol = rol;
+    localStorage.setItem('ubys-giris-rol', rol);
+    const m = GIRIS[rol];
+    const form = $('#giris-form');
+    form.classList.toggle('hoca', rol === 'hoca');
+    $$('[data-rol-sec]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rolSec === rol)));
+    $('#g-sistem').textContent = m.sistem;
+    $('#g-baslik').textContent = m.baslik;
+    $('#g-aciklama').textContent = m.aciklama;
+    $('#g-etiket').textContent = m.etiket;
+    $('#g-eposta').placeholder = m.yer;
+    $('#g-ipucu').textContent = m.ipucu;
+    $('#g-slogan').textContent = m.slogan;
+    $('#giris-hata').hidden = true;
+    if (animasyon) ['#g-baslik', '#g-aciklama', '#g-slogan'].forEach((s) => { const el = $(s); el.classList.remove('degisti'); void el.offsetWidth; el.classList.add('degisti'); });
+  }
+  $$('[data-rol-sec]').forEach((b) => b.addEventListener('click', () => { girisRolSec(b.dataset.rolSec); $('#g-eposta').focus(); }));
+
+  // "Ayşe.Gündoğdu" → "ayse.gundogdu" (e-posta adreslerinde Türkçe karakter yok)
+  const asciiYap = (s) => s.toLocaleLowerCase('tr-TR').replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' }[c]));
+
   function girisGoster() {
     if (S.kanal) { sb.removeChannel(S.kanal); S.kanal = null; }
-    Object.assign(S, { ogr: null, kayitlar: [], mesajlar: [], mesajlarYuklendi: false, donem: AKTIF, hedefler: {} });
-    modalKapat();
+    HOCA.temizle();
+    Object.assign(S, { ogr: null, kayitlar: [], mesajlar: [], mesajlarYuklendi: false, donem: AKTIF, hedefler: {}, sekme: 'ana' });
+    modalKapat(true);
     $('#yukleniyor').hidden = true;
     $('#uygulama').hidden = true;
     $('#giris').hidden = false;
+    $('#sohbet-rozet').hidden = true;
     history.replaceState(null, '', location.pathname);
+    girisRolSec(girisRol, false);
     setTimeout(() => $('#g-eposta').focus(), 50);
   }
 
@@ -107,21 +206,29 @@
   $('#giris-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('#giris-hata').hidden = true;
-    let eposta = $('#g-eposta').value.trim().toLowerCase();
+    const m = GIRIS[girisRol];
+    let eposta = $('#g-eposta').value.trim();
     const sifre = $('#g-sifre').value;
     if (!eposta || !sifre) return girisHata('E-posta ve şifre alanlarını doldurun.');
-    if (!eposta.includes('@')) eposta += C.OGRENCI_EPOSTA_UZANTISI;
-    if (!eposta.endsWith(C.OGRENCI_EPOSTA_UZANTISI)) return girisHata(`Lütfen ${C.OGRENCI_EPOSTA_UZANTISI} uzantılı öğrenci e-postanı kullan.`);
+    eposta = girisRol === 'hoca' ? asciiYap(eposta) : eposta.toLowerCase();
+    if (!eposta.includes('@')) eposta += m.uzanti;
+    if (girisRol === 'hoca' && eposta.endsWith(C.OGRENCI_EPOSTA_UZANTISI)) return girisHata('Bu bir öğrenci e-postası. Öğrenci girişi için üstteki "Öğrenci" sekmesini seçin.');
+    if (!eposta.endsWith(m.uzanti)) return girisHata(`Lütfen ${m.uzanti} uzantılı ${girisRol === 'hoca' ? 'kurumsal' : 'öğrenci'} e-postanı kullan.`);
 
     const btn = $('#giris-btn');
-    btn.disabled = true; btn.querySelector('span').textContent = 'Giriş yapılıyor…';
-    const { error } = await sb.auth.signInWithPassword({ email: eposta, password: sifre });
-    btn.disabled = false; btn.querySelector('span').textContent = 'Giriş Yap';
+    btn.disabled = true; btn.classList.add('yukleniyor-btn'); btn.querySelector('span').textContent = 'Giriş yapılıyor…';
+    const { data, error } = await sb.auth.signInWithPassword({ email: eposta, password: sifre });
+    btn.disabled = false; btn.classList.remove('yukleniyor-btn'); btn.querySelector('span').textContent = 'Giriş Yap';
     if (error) {
-      return girisHata(/invalid login/i.test(error.message) ? 'E-posta veya şifre hatalı.' : 'Giriş yapılamadı: ' + error.message);
+      return girisHata(/invalid login/i.test(error.message) ? 'E-posta veya şifre hatalı.' : supabaseHata(error, 'Giriş yapılamadı.'));
+    }
+    const hesapRol = data.user?.app_metadata?.rol === 'hoca' ? 'hoca' : 'ogrenci';
+    if (hesapRol !== girisRol) {
+      await sb.auth.signOut();
+      return girisHata(hesapRol === 'hoca' ? 'Bu bir öğretim üyesi hesabı. "Öğretim Üyesi" sekmesinden giriş yapın.' : 'Bu bir öğrenci hesabı. "Öğrenci" sekmesinden giriş yap.');
     }
     $('#g-sifre').value = '';
-    await paneliAc();
+    await paneliAc(data.session);
   });
 
   $('#sifre-goster').addEventListener('click', () => {
@@ -129,59 +236,96 @@
     const goster = i.type === 'password';
     i.type = goster ? 'text' : 'password';
     $('#sifre-goster').innerHTML = `<i class="fa-regular ${goster ? 'fa-eye-slash' : 'fa-eye'}"></i>`;
+    $('#sifre-goster').setAttribute('aria-label', goster ? 'Şifreyi gizle' : 'Şifreyi göster');
   });
   ['keyup', 'keydown'].forEach((ev) => $('#g-sifre').addEventListener(ev, (e) => {
     if (e.getModifierState) $('#capslock').hidden = !e.getModifierState('CapsLock');
   }));
 
   async function cikisYap() {
+    if (S.rol === 'hoca' && !(await HOCA.degisiklikVarsaSor())) return;
     await sb.auth.signOut();
     girisGoster();
     toast('Güvenli şekilde çıkış yapıldı.');
   }
 
   /* =========================================================
-     VERİ YÜKLEME
+     PANEL AÇILIŞI (rol: öğrenci / öğretim üyesi)
      ========================================================= */
-  async function paneliAc() {
+  async function paneliAc(session) {
+    S.rol = session?.user?.app_metadata?.rol === 'hoca' ? 'hoca' : 'ogrenci';
+    document.body.dataset.rol = S.rol;
+    const R = rol();
     $('#giris').hidden = true;
     $('#yukleniyor').hidden = false;
     try {
-      await verileriYukle();
+      await Promise.all([R.yukle(session), duyurulariYukle()]);
     } catch (err) {
       console.error(err);
       await sb.auth.signOut();
       girisGoster();
-      girisHata(err.message || 'Veriler yüklenemedi.');
+      girisHata(supabaseHata(err, 'Veriler yüklenemedi.'));
       return;
     }
+    $('#ust-sistem').textContent = R.sistemAdi;
+    $('#ust-sohbet').title = S.rol === 'hoca' ? 'Danışmanlık mesajları' : 'Danışmanınla sohbet';
     $('#yukleniyor').hidden = true;
     $('#uygulama').hidden = false;
-    temaIkonu();
-    heroCiz();
-    sekmeAc(location.hash.slice(1) || 'ana');
+    R.hero();
+    const h = location.hash.slice(1);
+    sekmeAc(R.SEKMELER.includes(h) ? h : 'ana', { zorla: true, gecmis: false });
+    history.replaceState(null, '', '#' + S.sekme);
     havaUygula();
-    mesajKanaliniAc();
+    R.kanalAc();
   }
 
+  async function duyurulariYukle() {
+    const { data, error } = await sb.from('duyurular').select('*').order('tarih', { ascending: false });
+    if (error) throw error;
+    S.duyurular = data;
+  }
+
+  const kayitlarSorgu = () => sb.from('kayitlar')
+    .select('id, devamsizlik, ders:dersler(*, hoca:ogretim_uyeleri(unvan, ad, soyad), sinavlar(*), saatler:ders_saatleri(*)), notlar(*)');
+
   async function verileriYukle() {
-    const [o, k, i, t, s, d] = await Promise.all([
-      sb.from('ogrenciler').select('*, bolum:bolumler(*), danisman:ogretim_uyeleri(*)').maybeSingle(),
-      sb.from('kayitlar').select('id, devamsizlik, ders:dersler(*, hoca:ogretim_uyeleri(unvan, ad, soyad), sinavlar(*), saatler:ders_saatleri(*)), notlar(*)'),
+    const [o, k, i, t, s] = await Promise.all([
+      sb.from('ogrenciler').select('*, bolum:bolumler(*), danisman:ogretim_uyeleri(unvan, ad, soyad, eposta, ofis)').maybeSingle(),
+      kayitlarSorgu(),
       sb.rpc('ders_istatistikleri'),
       sb.rpc('transkriptim'),
       sb.rpc('benim_siralamam'),
-      sb.from('duyurular').select('*').order('tarih', { ascending: false }),
     ]);
-    for (const r of [o, k, i, t, s, d]) if (r.error) throw r.error;
+    for (const r of [o, k, i, t, s]) if (r.error) throw r.error;
     if (!o.data) throw new Error('Bu hesap bir öğrenci kaydıyla eşleşmiyor.');
     S.ogr = o.data;
-    S.kayitlar = k.data;
+    notVerisiniUygula(k.data, i.data, t.data, s.data);
+  }
+
+  function notVerisiniUygula(kayitlar, ist, transkript, siralama) {
+    S.kayitlar = kayitlar;
     S.kayitlar.forEach((x) => x.ders.sinavlar.sort((a, b) => a.sira - b.sira));
-    S.ist = Object.fromEntries(i.data.map((x) => [x.sinav_id, x]));
-    S.transkript = t.data;
-    S.siralama = s.data?.[0] || null;
-    S.duyurular = d.data;
+    S.ist = Object.fromEntries(ist.map((x) => [x.sinav_id, x]));
+    S.transkript = transkript;
+    S.siralama = siralama?.[0] || null;
+  }
+
+  // Öğretim üyesi not girince (Realtime) öğrencinin notları sessizce yenilenir
+  let notYenileZamanlayici = null;
+  const notImzasi = () => JSON.stringify(S.kayitlar.map((k) => k.notlar.map((n) => [n.id, n.puan, n.girmedi]).sort()));
+  function notlarDegisti() {
+    clearTimeout(notYenileZamanlayici);
+    notYenileZamanlayici = setTimeout(async () => {
+      if (S.rol !== 'ogrenci' || !S.ogr) return;
+      const once = notImzasi();
+      const [k, i, t, s] = await Promise.all([kayitlarSorgu(), sb.rpc('ders_istatistikleri'), sb.rpc('transkriptim'), sb.rpc('benim_siralamam')]);
+      if ([k, i, t, s].some((r) => r.error) || !S.ogr) return;
+      notVerisiniUygula(k.data, i.data, t.data, s.data);
+      if (notImzasi() === once) return;
+      heroCiz();
+      if (['ana', 'notdurum', 'hedef', 'transkript'].includes(S.sekme)) OGRENCI.sayfalar[S.sekme]();
+      toast('Not bilgilerin güncellendi.');
+    }, 600);
   }
 
   // Bir dersin ilan edilmiş notlarından ağırlıklı ortalama
@@ -202,25 +346,27 @@
   /* =========================================================
      HERO
      ========================================================= */
+  const cip = (ikon, renk, baslik, deger, ek = '') => `
+    <div class="cip"><span class="ikon-kutu ${renk}"><i class="${ikon}"></i></span>
+      <div><small>${baslik}</small><b>${deger}</b></div>${ek}</div>`;
+
   function heroCiz() {
     const o = S.ogr;
     const sir = S.siralama;
     $('#h-ad').innerHTML = `${esc(o.ad)}<br>${esc(trUp(o.soyad))}`;
-    const cip = (ikon, renk, baslik, deger, ek = '') => `
-      <div class="cip"><span class="ikon-kutu ${renk}"><i class="${ikon}"></i></span>
-        <div><small>${baslik}</small><b>${deger}</b></div>${ek}</div>`;
+    $('#h-alt').innerHTML = 'Bandırma Onyedi Eylül Üniversitesi<br>Öğrenci Bilgi Sistemi';
     $('#cipler').innerHTML =
       cip('fa-solid fa-graduation-cap', 'mavi', 'Eğitim Seviyesi', `${o.sinif}. Sınıf`) +
       cip('fa-solid fa-bookmark', 'mor', 'Bölüm', esc(o.bolum.ad)) +
       cip('fa-solid fa-chart-line', 'yesil', 'Genel Ortalama',
-        sir?.gno != null ? `${Number(sir.gno).toFixed(2)} <small style="display:inline;font-weight:600">· bölümde ${sir.bolum_sira}/${sir.bolum_mevcut}</small>` : '—') +
+        sir?.gno != null ? `${sayi(sir.gno, 2)} <small style="display:inline;font-weight:600">· bölümde ${sir.bolum_sira}/${sir.bolum_mevcut}</small>` : '<span title="İlk dönem tamamlanınca hesaplanır">—</span>') +
       cip('fa-solid fa-user-tie', 'turuncu', 'Danışman', esc(hocaAd(o.danisman)),
-        `<button class="sohbet-mini" data-sekme="sohbet"><i class="fa-solid fa-comments"></i> Sohbet</button>`);
+        '<button class="sohbet-mini" data-sekme="sohbet"><i class="fa-solid fa-comments"></i> Sohbet</button>');
+    animasyonlar($('#hero'));
   }
 
-  /* ---------- hava durumu: kampüs çizimi canlı havaya göre değişir ---------- */
+  /* ---------- hava durumu: kampüs görseli canlı havaya göre değişir ---------- */
   // Hava rozetine tıklayınca önizleme modları arasında geçilir (sunum için).
-  // Akşam olunca kampüs görseli kararmaz; gece sadece rozetteki ikonda (ay) belli olur.
   const HAVA_MODLARI = ['canli', 'kar', 'yagmur', 'acik'];
   let havaCanli = null;
   let havaMod = 'canli';
@@ -238,6 +384,7 @@
   async function havaDurumu() {
     try {
       const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=40.35&longitude=27.97&current=temperature_2m,weather_code,wind_speed_10m,is_day&timezone=Europe%2FIstanbul');
+      if (!r.ok) throw new Error('hava');
       const j = await r.json();
       havaCanli = { ...kodCoz(j.current.weather_code), sicaklik: j.current.temperature_2m, ruzgar: j.current.wind_speed_10m, gunduz: j.current.is_day === 1 };
     } catch {
@@ -255,7 +402,7 @@
     if (!h.gunduz && h.ikon === 'fa-sun') h.ikon = 'fa-moon';
 
     const cl = document.documentElement.classList;
-    ['hava-acik', 'hava-bulut', 'hava-yagmur', 'hava-kar', 'hava-sis', 'gece'].forEach((c) => cl.remove(c));
+    ['hava-acik', 'hava-bulut', 'hava-yagmur', 'hava-kar', 'hava-sis'].forEach((c) => cl.remove(c));
     cl.add('hava-' + h.tur);
     parcaciklar(['kar', 'yagmur'].includes(h.tur) ? h.tur : '');
 
@@ -267,7 +414,11 @@
     el.hidden = false;
   }
 
+  let sonParcacik = null;
   function parcaciklar(tur) {
+    if (AZ_HAREKET.matches) tur = '';
+    if (tur === sonParcacik) return; // aynı hava için parçacıkları baştan üretme
+    sonParcacik = tur;
     $$('[data-parcacik]').forEach((kap) => {
       kap.className = 'hero-parcacik ' + tur;
       if (!tur) { kap.innerHTML = ''; return; }
@@ -281,15 +432,23 @@
   /* =========================================================
      SEKMELER
      ========================================================= */
-  function sekmeAc(ad) {
-    if (!SEKMELER.includes(ad)) ad = 'ana';
+  async function sekmeAc(ad, { zorla = false, gecmis = true } = {}) {
+    const R = rol();
+    if (!R.SEKMELER.includes(ad)) ad = 'ana';
+    if (!zorla && ad !== S.sekme && R.kaydedilmemis?.() && !(await R.degisiklikVarsaSor())) return false;
     S.sekme = ad;
-    history.replaceState(null, '', '#' + ad);
-    $$('#sekmeler button').forEach((b) => b.classList.toggle('aktif', b.dataset.sekme === ad));
+    if (gecmis && location.hash !== '#' + ad) history.pushState(null, '', '#' + ad);
+    $$('#sekmeler button').forEach((b) => {
+      const aktif = b.dataset.sekme === ad;
+      b.classList.toggle('aktif', aktif);
+      if (aktif) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
     const ic = $('#icerik');
     ic.style.animation = 'none'; void ic.offsetWidth; ic.style.animation = '';
-    ({ ana: anaSayfa, sohbet: sohbetSayfa, duyurular: duyurularSayfa, notdurum: notDurumSayfa, hedef: hedefSayfa, program: programSayfa, transkript: transkriptSayfa, kayit: kayitOnaySayfa })[ad]();
-    if (ad === 'sohbet') $('#sohbet-rozet').hidden = true;
+    R.sayfalar[ad]();
+    animasyonlar(ic);
+    if (S.rol === 'ogrenci' && ad === 'sohbet') $('#sohbet-rozet').hidden = true;
+    return true;
   }
 
   /* ---------------- ANA SAYFA ---------------- */
@@ -304,15 +463,15 @@
               ${donemler().map((d) => `<option value="${esc(d)}" ${d === S.donem ? 'selected' : ''}>${esc(trUp(d))} DÖNEMİ</option>`).join('')}
             </select>
           </div>
-          <div class="ders-izgara">${kayitlar.map(dersKarti).join('') || '<p class="bos">Bu dönemde kayıtlı ders yok.</p>'}</div>
+          <div class="ders-izgara kademeli">${kayitlar.map(dersKarti).join('') || '<p class="bos">Bu dönemde kayıtlı ders yok.</p>'}</div>
         </section>
-        <div class="sag-kolon">
+        <div class="sag-kolon kademeli">
           ${duyuruKarti(5)}
           <section class="kart panel" id="mini-yemek"><div class="skeleton" style="height:120px"></div></section>
           <section class="kart panel" id="mini-kart"><div class="skeleton" style="height:140px"></div></section>
         </div>
       </div>`;
-    $('#donem-sec').onchange = (e) => { S.donem = e.target.value; anaSayfa(); };
+    $('#donem-sec').onchange = (e) => { S.donem = e.target.value; anaSayfa(); animasyonlar($('#icerik')); };
     yemekMini();
     kartMini();
   }
@@ -326,7 +485,8 @@
       const ist = S.ist[s.id];
       const notHtml = !n ? '' : n.girmedi ? '<span class="not-deger gm" title="Sınava girmedi">GM</span>'
         : `<span class="not-deger ${n.puan < 50 ? 'dusuk' : ''}">${fmtNot(n.puan)}</span>`;
-      return `<tr class="${n && !n.girmedi ? 'tikla' : ''}" data-analiz="${k.id}:${s.id}" ${n && !n.girmedi ? 'title="Sınav analizini görmek için tıkla"' : ''}>
+      const tikla = n && !n.girmedi;
+      return `<tr class="${tikla ? 'tikla' : ''}" data-analiz="${k.id}:${s.id}" ${tikla ? 'title="Sınav analizini görmek için tıkla" tabindex="0"' : ''}>
           <td>${esc(s.tur)}<br><span class="soluk">(% ${s.agirlik})</span></td>
           <td>${notHtml}</td>
           <td>${ist ? fmtNot(ist.ortalama) : ''}</td>
@@ -367,11 +527,11 @@
           <h2><span class="ikon-kutu"><i class="fa-solid fa-bullhorn"></i></span> Duyurular</h2>
           <button class="link-btn" data-sekme="duyurular">Tüm Duyurular →</button>
         </div>
-        <div class="duyuru-liste">${S.duyurular.slice(0, adet).map(duyuruSatir).join('')}</div>
+        <div class="duyuru-liste">${S.duyurular.slice(0, adet).map(duyuruSatir).join('') || '<p class="bos kucuk">Duyuru yok.</p>'}</div>
       </section>`;
   }
   const duyuruSatir = (d) => `
-    <div class="duyuru" data-duyuru>
+    <div class="duyuru" data-duyuru tabindex="0" role="button" aria-expanded="false">
       <span class="dot" style="background:${esc(d.renk)}"></span>
       <b>${esc(d.baslik)}</b>
       <time>${fmtTarih(d.tarih, { saat: false })}</time>
@@ -386,14 +546,14 @@
     const bugun = m && m.tarih === isoGun(new Date());
     el.innerHTML = `
       <div class="panel-baslik"><h3><span class="ikon-kutu"><i class="fa-solid fa-utensils"></i></span>
-        ${bugun ? 'Bugün Yemekhanede' : m ? `${GUNLER[new Date(m.tarih).getDay() - 1] || ''} Menüsü` : 'Yemek Menüsü'}</h3>
+        ${bugun ? 'Bugün Yemekhanede' : m ? `${GUNLER[new Date(m.tarih + 'T12:00').getDay() - 1] || ''} Menüsü` : 'Yemek Menüsü'}</h3>
         <button class="link-btn" data-islem="yemek">Haftalık →</button></div>
       ${m ? `<div class="mini-menu">
         <div><i class="fa-solid fa-mug-hot"></i> ${esc(m.corba)}</div>
         <div><i class="fa-solid fa-drumstick-bite"></i> ${esc(m.ana_yemek)}</div>
         <div><i class="fa-solid fa-bowl-rice"></i> ${esc(m.yardimci)}</div>
         <div><i class="fa-solid fa-ice-cream"></i> ${esc(m.tatli)}</div>
-        <div class="soluk"><i class="fa-solid fa-fire"></i> ${m.kalori} kcal · ${fmtTarih(m.tarih, { saat: false })}</div></div>`
+        <div class="soluk"><i class="fa-solid fa-fire"></i> ${m.kalori} kcal · ${fmtTarih(m.tarih + 'T12:00', { saat: false })}</div></div>`
         : '<p class="bos">Menü bulunamadı.</p>'}`;
   }
 
@@ -405,11 +565,10 @@
       <div class="panel-baslik"><h3><span class="ikon-kutu"><i class="fa-regular fa-credit-card"></i></span> Kampüs Kart</h3>
         <button class="link-btn" data-islem="kart">Yükle →</button></div>
       <div class="kampus-kart">
-        <small>Bakiye</small><div class="bakiye-buyuk">${fmpOrDash(data)}</div>
+        <small>Bakiye</small><div class="bakiye-buyuk">${data == null ? '—' : fmtPara(data)}</div>
         <div class="kk-alt"><span>${esc(S.ogr.ad)} ${esc(trUp(S.ogr.soyad))}<br>${esc(S.ogr.ogrenci_no)}</span><i class="fa-solid fa-anchor fa-2x" style="opacity:.6"></i></div>
       </div>`;
   }
-  const fmpOrDash = (n) => (n == null ? '—' : fmtPara(n));
 
   /* ---------------- SINAV ANALİZİ ---------------- */
   function histogram(dagilim, puan) {
@@ -417,7 +576,7 @@
     const ben = puan == null ? -1 : Math.min(9, Math.floor(puan / 10));
     return `
       <div class="histogram">${dagilim.map((c, i) => `
-        <div class="bar ${i === ben ? 'ben' : ''}" style="height:${Math.max(3, (c / max) * 100)}%"
+        <div class="bar ${i === ben ? 'ben' : ''}" style="height:${Math.max(3, (c / max) * 100)}%;--sira:${i}"
              title="${i * 10}–${i === 9 ? 100 : i * 10 + 9}: ${c} öğrenci"><span>${c || ''}</span></div>`).join('')}
       </div>
       <div class="hist-etiket">${dagilim.map((_, i) => `<span>${i * 10}</span>`).join('')}</div>`;
@@ -425,15 +584,15 @@
 
   function analizAc(kayitId, sinavId) {
     const k = S.kayitlar.find((x) => x.id === kayitId);
-    const s = k.ders.sinavlar.find((x) => x.id === sinavId);
-    const n = k.notlar.find((x) => x.sinav_id === sinavId);
+    const s = k?.ders.sinavlar.find((x) => x.id === sinavId);
+    const n = k?.notlar.find((x) => x.sinav_id === sinavId);
     const ist = S.ist[sinavId];
     if (!n || n.girmedi || !ist) return;
     const fark = n.puan - ist.ortalama;
-    modalAc(`${k.ders.kod} · ${s.tur}`, 'fa-solid fa-chart-simple', `
+    const g = modalAc(`${k.ders.kod} · ${s.tur}`, 'fa-solid fa-chart-simple', `
       <p class="soluk" style="margin-top:0">${esc(k.ders.ad)} — ${ist.katilan} öğrenci sınava girdi.</p>
       <div class="stat-satir">
-        <div class="stat"><small>Notun</small><b class="${n.puan < 50 ? 'dusuk' : ''}">${fmtNot(n.puan)}</b></div>
+        <div class="stat"><small>Notun</small><b class="${n.puan < 50 ? 'dusuk' : ''}">${sayi(n.puan, n.puan % 1 ? 2 : 0)}</b></div>
         <div class="stat"><small>Sınıf Ort.</small><b>${fmtNot(ist.ortalama)}</b></div>
         <div class="stat"><small>En Düşük</small><b>${fmtNot(ist.en_dusuk)}</b></div>
         <div class="stat"><small>En Yüksek</small><b>${fmtNot(ist.en_yuksek)}</b></div>
@@ -445,6 +604,7 @@
       ${histogram(ist.dagilim, n.puan)}
       ${k.ders.donem === AKTIF ? `<div style="margin-top:20px;text-align:right"><button class="btn cerceve kucuk" data-itiraz-not="${n.id}"><i class="fa-regular fa-file-lines"></i> Bu nota itiraz et</button></div>` : ''}
     `);
+    animasyonlar(g);
   }
 
   function devamsizlikRaporu(kayitId) {
@@ -468,7 +628,7 @@
       <p class="soluk" style="font-size:12.5px;margin-bottom:0">Ders kaydı danışman tarafından onaylanmıştır. Sınır: teorik derslerde %30 (demo kuralı: ${DEVAM_SINIRI} saat).</p>`);
   }
 
-  /* ---------------- DUYURULAR ---------------- */
+  /* ---------------- DUYURULAR (iki rolde ortak) ---------------- */
   function duyurularSayfa() {
     const kategoriler = ['Tümü', ...new Set(S.duyurular.map((d) => d.kategori))];
     const liste = S.duyurular.filter((d) => S.duyuruFiltre === 'Tümü' || d.kategori === S.duyuruFiltre);
@@ -478,10 +638,11 @@
           <h2><span class="ikon-kutu"><i class="fa-solid fa-bullhorn"></i></span> Duyurular</h2>
           <div class="filtreler">${kategoriler.map((k) => `<button data-filtre="${esc(k)}" class="${k === S.duyuruFiltre ? 'aktif' : ''}">${esc(k)}</button>`).join('')}</div>
         </div>
-        <div class="duyuru-liste">${liste.map(duyuruSatir).join('')}</div>
+        <div class="duyuru-liste kademeli">${liste.map(duyuruSatir).join('') || '<p class="bos">Bu kategoride duyuru yok.</p>'}</div>
       </section>`;
-    $$('[data-filtre]').forEach((b) => b.onclick = () => { S.duyuruFiltre = b.dataset.filtre; duyurularSayfa(); });
-    $$('.duyuru').slice(0, 1).forEach((d) => d.classList.add('acik'));
+    $$('[data-filtre]').forEach((b) => b.onclick = () => { S.duyuruFiltre = b.dataset.filtre; duyurularSayfa(); animasyonlar($('#icerik')); });
+    const ilk = $('.duyuru');
+    if (ilk) { ilk.classList.add('acik'); ilk.setAttribute('aria-expanded', 'true'); }
   }
 
   /* ---------------- NOT DURUM ---------------- */
@@ -495,7 +656,7 @@
       <section class="kart panel">
         <div class="panel-baslik">
           <h2><span class="ikon-kutu"><i class="fa-solid fa-chart-column"></i></span> Not Durum</h2>
-          <select class="donem-sec" id="donem-sec">${donemler().map((d) => `<option value="${esc(d)}" ${d === S.donem ? 'selected' : ''}>${esc(trUp(d))} DÖNEMİ</option>`).join('')}</select>
+          <select class="donem-sec" id="donem-sec" aria-label="Dönem seç">${donemler().map((d) => `<option value="${esc(d)}" ${d === S.donem ? 'selected' : ''}>${esc(trUp(d))} DÖNEMİ</option>`).join('')}</select>
         </div>
         <div class="tablo-sar"><table class="tablo">
           <thead><tr><th>Ders</th><th>AKTS</th>${turler.map((t) => `<th>${esc(t)}</th>`).join('')}<th>Ortalama</th><th>Harf</th><th>Durum</th></tr></thead>
@@ -519,15 +680,15 @@
       <section class="kart panel">
         <div class="panel-baslik"><h2><span class="ikon-kutu"><i class="fa-solid fa-chart-simple"></i></span> Sınav Analizleri</h2>
           <span class="soluk">Sınıf dağılımı içinde nerede olduğunu gör</span></div>
-        <div class="analiz-izgara">${analizler.map(({ k, s, n }) => {
+        <div class="analiz-izgara kademeli">${analizler.map(({ k, s, n }) => {
           const ist = S.ist[s.id];
-          return `<div class="analiz-kart">
+          return `<div class="analiz-kart tikla" data-analiz-kart="${k.id}:${s.id}" tabindex="0" title="Ayrıntılar için tıkla">
             <h4>${esc(k.ders.kod)} · ${esc(s.tur)}</h4>
             <div class="soluk" style="font-size:13px">Notun <b class="${n.puan < 50 ? 'dusuk' : ''}" style="color:var(--yazi)">${fmtNot(n.puan)}</b> · Ort. ${fmtNot(ist.ortalama)} · Senden düşük: %${ist.benim_yuzdelik ?? 0}</div>
             <div style="margin-top:22px">${histogram(ist.dagilim, n.puan)}</div></div>`;
         }).join('') || '<p class="bos">Bu dönem için ilan edilmiş sınav yok.</p>'}</div>
       </section>`;
-    $('#donem-sec').onchange = (e) => { S.donem = e.target.value; notDurumSayfa(); };
+    $('#donem-sec').onchange = (e) => { S.donem = e.target.value; notDurumSayfa(); animasyonlar($('#icerik')); };
   }
 
   /* ---------------- HEDEF HESAPLAYICI ---------------- */
@@ -544,7 +705,7 @@
           <div class="kaydirac-ust"><span><b style="color:var(--yazi)">Tüm dersler için</b> kalan sınavlardan beklenen ortalama</span><b id="toplu-deger" style="color:var(--yazi)">—</b></div>
           <input type="range" min="0" max="100" value="70" class="kaydirac" id="toplu-kaydirac" aria-label="Tüm dersler için beklenen not">
         </div>
-        <div id="hedef-satirlar">${kayitlar.map((k) => {
+        <div id="hedef-satirlar" class="kademeli">${kayitlar.map((k) => {
           const r = dersSonuc(k);
           const kalan = 100 - r.ilanAgirlik;
           const v = S.hedefler[k.id] ?? 70;
@@ -614,21 +775,19 @@
       <div class="ozet"><small>Durum</small><b style="font-size:18px">${yeniGno >= 3.5 ? '🏅 Yüksek Onur' : yeniGno >= 3 ? '🎖️ Onur' : yeniGno >= 2 ? '✅ Başarılı' : '⚠️ Sınamalı'}</b></div>`;
   }
 
-  /* ---------------- DERS PROGRAMI ---------------- */
-  function programSayfa() {
+  /* ---------------- DERS PROGRAMI (iki rolde ortak) ---------------- */
+  function programCiz({ dersler: dersListesi, baslik = 'Ders Programı', simdiMetin = 'Şu an derstesin:', siradakiMetin = 'Sıradaki ders:' }) {
     const BAS = 8, BIT = 21, SAAT_H = 46;
     const dk = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
     // Bir ders haftada birden fazla oturumda olabilir (ders_saatleri); her oturum ayrı blok olarak çizilir.
-    const dersler = aktifKayitlar(AKTIF).flatMap((k, renk) => {
-      const d = k.ders;
+    const dersler = dersListesi.flatMap((d, renk) => {
       const oturumlar = d.saatler?.length ? d.saatler : d.gun ? [d] : [];
-      return oturumlar.map((s) => ({ kod: d.kod, ad: d.ad, gun: s.gun, baslangic: s.baslangic, bitis: s.bitis, derslik: s.derslik, renk }));
+      return oturumlar.map((s) => ({ kod: d.kod, ad: d.ad, gun: s.gun, baslangic: s.baslangic, bitis: s.bitis, derslik: s.derslik || d.ogretim_turu, renk }));
     });
     const simdi = new Date();
     const bugunIdx = simdi.getDay() - 1; // 0 = Pazartesi
     const simdiDk = simdi.getHours() * 60 + simdi.getMinutes();
 
-    // sıradaki ders
     let siradaki = null;
     for (let i = 0; i < 7 && !siradaki; i++) {
       const g = (bugunIdx + i + 7) % 7;
@@ -640,10 +799,10 @@
 
     $('#icerik').innerHTML = `
       <section class="kart panel">
-        <div class="panel-baslik"><h2><span class="ikon-kutu"><i class="fa-regular fa-calendar-days"></i></span> Ders Programı</h2>
+        <div class="panel-baslik"><h2><span class="ikon-kutu"><i class="fa-regular fa-calendar-days"></i></span> ${esc(baslik)}</h2>
           <span class="soluk">${esc(trUp(AKTIF))} DÖNEMİ</span></div>
-        ${devamEden ? `<div class="siradaki"><span class="ikon-kutu"><i class="fa-solid fa-person-chalkboard"></i></span><div><b>Şu an derstesin:</b> ${esc(devamEden.kod)} ${esc(devamEden.ad)} · ${esc(devamEden.derslik)}</div></div>`
-          : siradaki ? `<div class="siradaki"><span class="ikon-kutu"><i class="fa-solid fa-forward"></i></span><div><b>Sıradaki ders:</b> ${esc(siradaki.d.kod)} ${esc(siradaki.d.ad)} — ${siradaki.gunFark === 0 ? 'bugün' : siradaki.gunFark === 1 ? 'yarın' : GUNLER[siradaki.d.gun - 1]} ${siradaki.d.baslangic.slice(0, 5)} · ${esc(siradaki.d.derslik)}</div></div>` : ''}
+        ${devamEden ? `<div class="siradaki canli-nokta"><span class="ikon-kutu"><i class="fa-solid fa-person-chalkboard"></i></span><div><b>${esc(simdiMetin)}</b> ${esc(devamEden.kod)} ${esc(devamEden.ad)} · ${esc(devamEden.derslik)}</div></div>`
+          : siradaki ? `<div class="siradaki"><span class="ikon-kutu"><i class="fa-solid fa-forward"></i></span><div><b>${esc(siradakiMetin)}</b> ${esc(siradaki.d.kod)} ${esc(siradaki.d.ad)} — ${siradaki.gunFark === 0 ? 'bugün' : siradaki.gunFark === 1 ? 'yarın' : GUNLER[siradaki.d.gun - 1]} ${siradaki.d.baslangic.slice(0, 5)} · ${esc(siradaki.d.derslik)}</div></div>` : ''}
         <div class="tablo-sar"><div class="program">
           <div class="gun-bas" style="border-left:0"></div>
           ${GUNLER.map((g, i) => `<div class="gun-bas ${i === bugunIdx ? 'bugun' : ''}">${g}</div>`).join('')}
@@ -651,24 +810,24 @@
           ${GUNLER.map((_, gi) => `
             <div class="gun-kolon ${gi === bugunIdx ? 'bugun' : ''}" style="height:${(BIT - BAS) * SAAT_H}px">
               ${gi === bugunIdx && simdiDk > BAS * 60 && simdiDk < BIT * 60 ? `<div class="simdi-cizgi" style="top:${((simdiDk - BAS * 60) / 60) * SAAT_H}px"></div>` : ''}
-              ${dersler.filter((d) => d.gun - 1 === gi).map((d) => {
-                const i = d.renk;
+              ${dersler.filter((d) => d.gun - 1 === gi).map((d, j) => {
                 const top = ((dk(d.baslangic) - BAS * 60) / 60) * SAAT_H;
                 const h = ((dk(d.bitis) - dk(d.baslangic)) / 60) * SAAT_H;
                 const saat = `${d.baslangic.slice(0, 5)}–${d.bitis.slice(0, 5)}`;
-                const baslik = `${d.kod} ${d.ad} · ${saat} · ${d.derslik}`;
+                const baslikMetin = `${d.kod} ${d.ad} · ${saat} · ${d.derslik}`;
+                const stil = `top:${top}px;height:${h}px;background:${RENKLER[d.renk % RENKLER.length]};--sira:${gi + j}`;
                 // 1 saatten kısa oturumlar (ör. 45 dk) tek satırda gösterilir
                 if (dk(d.bitis) - dk(d.baslangic) < 60) {
-                  return `<div class="ders-blok kisa" title="${esc(baslik)}" style="top:${top}px;height:${h}px;background:${RENKLER[i % RENKLER.length]}">
-                    <b>${esc(d.kod)}</b><span style="opacity:.9">${saat} · ${esc(d.derslik)}</span></div>`;
+                  return `<div class="ders-blok kisa" title="${esc(baslikMetin)}" style="${stil}"><b>${esc(d.kod)}</b><span style="opacity:.9">${saat} · ${esc(d.derslik)}</span></div>`;
                 }
-                return `<div class="ders-blok" title="${esc(baslik)}" style="top:${top}px;height:${h}px;background:${RENKLER[i % RENKLER.length]}">
+                return `<div class="ders-blok" title="${esc(baslikMetin)}" style="${stil}">
                   <b>${esc(d.kod)}</b>${esc(d.ad)}<br><span style="opacity:.85">${saat} · ${esc(d.derslik)}</span></div>`;
               }).join('')}
             </div>`).join('')}
         </div></div>
       </section>`;
   }
+  const programSayfa = () => programCiz({ dersler: aktifKayitlar(AKTIF).map((k) => k.ders) });
 
   /* ---------------- TRANSKRİPT ---------------- */
   function transkriptSayfa() {
@@ -701,10 +860,10 @@
                 <td>${harfRozet(t.harf)}</td><td>${t.tamamlandi ? Number(t.katsayi).toFixed(1) : ''}</td></tr>`).join('')}</tbody>
               ${dno != null ? `<tfoot><tr><td colspan="2">Dönem Ortalaması (DNO)</td><td>${akts}</td><td colspan="3">${dno.toFixed(2)}</td></tr></tfoot>` : ''}
             </table></div></div>`;
-        }).join('')}
-        <div class="ozet-izgara">
-          <div class="ozet"><small>Genel Not Ortalaması (GNO)</small><b>${sir?.gno != null ? Number(sir.gno).toFixed(2) : '—'}</b></div>
-          <div class="ozet"><small>Kazanılan AKTS</small><b>${sir?.kazanilan_akts ?? 0}</b></div>
+        }).join('') || '<p class="bos">Henüz transkript kaydı yok.</p>'}
+        <div class="ozet-izgara kademeli">
+          <div class="ozet"><small>Genel Not Ortalaması (GNO)</small><b>${sir?.gno != null ? sayi(sir.gno, 2) : '—'}</b></div>
+          <div class="ozet"><small>Kazanılan AKTS</small><b>${sayi(sir?.kazanilan_akts ?? 0)}</b></div>
           <div class="ozet"><small>Bölüm Sıralaması</small><b>${sir?.gno != null ? `${sir.bolum_sira} / ${sir.bolum_mevcut}` : '—'}</b></div>
         </div>
         <p class="soluk" style="font-size:12px;margin:0">Bu belge ödev/demo amaçlıdır ve resmî transkript yerine geçmez. Oluşturulma: ${fmtTarih(new Date())}</p>
@@ -731,6 +890,20 @@
   }
 
   /* ---------------- SOHBET (Realtime) ---------------- */
+  // Mesaj balonları (öğrenci ve öğretim üyesi ekranında ortak)
+  function mesajlarHtml(liste) {
+    let sonGun = '';
+    return liste.map((m) => {
+      const g = fmtTarih(m.tarih, { saat: false });
+      const ayrac = g !== sonGun ? `<div class="gun-ayrac">${g === fmtTarih(new Date(), { saat: false }) ? 'Bugün' : g}</div>` : '';
+      sonGun = g;
+      const t = new Date(m.tarih);
+      return `${ayrac}<div class="mesaj ${m.gonderen}">
+        ${m.otomatik ? '<span class="oto"><i class="fa-solid fa-robot"></i> Otomatik yanıt</span>' : ''}
+        ${esc(m.icerik)}<time>${pad(t.getHours())}:${pad(t.getMinutes())}</time></div>`;
+    }).join('');
+  }
+
   async function sohbetSayfa() {
     const d = S.ogr.danisman;
     const bas = (d?.ad?.[0] || '') + (d?.soyad?.[0] || '');
@@ -748,7 +921,7 @@
               .map((t) => `<button type="button" data-oneri="${esc(t)}">${esc(t)}</button>`).join('')}
           </div>
           <form class="gonder-form" id="gonder-form">
-            <input id="mesaj-girdi" maxlength="1000" placeholder="Danışmanına bir mesaj yaz…" autocomplete="off">
+            <input id="mesaj-girdi" maxlength="1000" placeholder="Danışmanına bir mesaj yaz…" autocomplete="off" aria-label="Mesaj">
             <button class="btn birincil" type="submit" aria-label="Gönder"><i class="fa-solid fa-paper-plane"></i></button>
           </form>
         </div>
@@ -763,32 +936,24 @@
       S.mesajlarYuklendi = true;
     }
     mesajlariCiz();
-    $('#mesaj-girdi')?.focus();
+    $('#mesaj-girdi')?.focus({ preventScroll: true });
   }
 
   function mesajlariCiz(yaziyor = false) {
     const kap = $('#mesajlar');
     if (!kap) return;
-    let sonGun = '';
-    kap.innerHTML = S.mesajlar.map((m) => {
-      const g = fmtTarih(m.tarih, { saat: false });
-      const ayrac = g !== sonGun ? `<div class="gun-ayrac">${g}</div>` : '';
-      sonGun = g;
-      const t = new Date(m.tarih);
-      return `${ayrac}<div class="mesaj ${m.gonderen}">
-        ${m.otomatik ? '<span class="oto"><i class="fa-solid fa-robot"></i> Otomatik yanıt</span>' : ''}
-        ${esc(m.icerik)}<time>${pad(t.getHours())}:${pad(t.getMinutes())}</time></div>`;
-    }).join('') + (yaziyor ? '<div class="yaziyor"><span></span><span></span><span></span></div>' : '');
+    kap.innerHTML = mesajlarHtml(S.mesajlar) + (yaziyor ? '<div class="yaziyor"><span></span><span></span><span></span></div>' : '');
     kap.scrollTop = kap.scrollHeight;
   }
 
   async function mesajGonder(metin) {
     metin = (metin || '').trim();
     if (!metin) return;
-    $('#mesaj-girdi').value = '';
+    const girdi = $('#mesaj-girdi');
+    girdi.value = '';
     const { data, error } = await sb.from('mesajlar')
       .insert({ ogrenci_id: S.ogr.id, gonderen: 'ogrenci', icerik: metin }).select().single();
-    if (error) return toast(supabaseHata(error, 'Mesaj gönderilemedi.'), 'hata');
+    if (error) { girdi.value = metin; return toast(supabaseHata(error, 'Mesaj gönderilemedi.'), 'hata'); }
     mesajEkle(data);
     mesajlariCiz(true);
     // Realtime gecikirse yedek olarak listeyi yenile
@@ -806,19 +971,26 @@
     return true;
   }
 
-  function mesajKanaliniAc() {
+  function ogrenciKanaliniAc() {
     if (S.kanal) sb.removeChannel(S.kanal);
-    S.kanal = sb.channel('mesajlar-' + S.ogr.id)
+    S.kanal = sb.channel('ogrenci-' + S.ogr.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'mesajlar', filter: `ogrenci_id=eq.${S.ogr.id}` }, (p) => {
         const m = p.new;
         if (m.gonderen !== 'danisman') { mesajEkle(m); return; }
         if (S.sekme === 'sohbet') {
-          setTimeout(() => { if (mesajEkle(m)) mesajlariCiz(); }, 1100); // "yazıyor…" efekti
+          setTimeout(() => { if (mesajEkle(m)) mesajlariCiz(); }, m.otomatik ? 1100 : 0); // otomatik yanıtta "yazıyor…" efekti
         } else {
           mesajEkle(m);
           $('#sohbet-rozet').hidden = false;
-          toast('Danışmanından yeni bir mesaj var.');
+          toast(m.otomatik ? 'Danışmanından yeni bir mesaj var.' : `${hocaAd(S.ogr.danisman)} sana yazdı.`);
         }
+      })
+      // Öğretim üyesi not girince / değiştirince öğrenci ekranı kendiliğinden yenilenir
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notlar' }, notlarDegisti)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notlar' }, notlarDegisti)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'not_itirazlari', filter: `ogrenci_id=eq.${S.ogr.id}` }, (p) => {
+        if (['Kabul', 'Ret'].includes(p.new.durum)) toast(`Not itirazın sonuçlandı: ${p.new.durum === 'Kabul' ? 'kabul edildi' : 'reddedildi'}.`);
+        notlarDegisti();
       })
       .subscribe();
   }
@@ -832,14 +1004,16 @@
       const g = modalAc('İletişim Güncelle', 'fa-solid fa-phone', `
         <form id="f-iletisim">
           <label class="alan"><span>Kurumsal E-posta</span><div class="girdi"><i class="fa-regular fa-envelope"></i><input value="${esc(o.eposta)}" disabled></div></label>
-          <label class="alan"><span>Cep Telefonu</span><div class="girdi"><i class="fa-solid fa-mobile-screen"></i><input name="tel" value="${esc(o.telefon || '')}" placeholder="05XX XXX XX XX" required></div></label>
-          <label class="alan"><span>İkamet Şehri</span><div class="girdi"><i class="fa-solid fa-city"></i><input name="sehir" value="${esc(o.sehir || '')}"></div></label>
+          <label class="alan"><span>Cep Telefonu</span><div class="girdi"><i class="fa-solid fa-mobile-screen"></i><input name="tel" type="tel" inputmode="tel" value="${esc(o.telefon || '')}" placeholder="05XX XXX XX XX" required></div></label>
+          <label class="alan"><span>İkamet Şehri</span><div class="girdi"><i class="fa-solid fa-city"></i><input name="sehir" value="${esc(o.sehir || '')}" maxlength="40"></div></label>
           <button class="btn birincil genis">Kaydet</button>
         </form>`);
       $('#f-iletisim', g).onsubmit = async (e) => {
         e.preventDefault();
         const f = e.target;
+        const btn = $('button', f); btn.disabled = true;
         const { error } = await sb.rpc('iletisim_guncelle', { p_telefon: f.tel.value.trim(), p_sehir: f.sehir.value });
+        btn.disabled = false;
         if (error) return toast(supabaseHata(error), 'hata');
         o.telefon = f.tel.value.trim(); o.sehir = f.sehir.value;
         modalKapat(); toast('İletişim bilgilerin güncellendi.');
@@ -862,7 +1036,9 @@
         const hata = (m) => { h.textContent = m; h.hidden = false; };
         if (p1.value.length < 8 || !/[a-zA-ZğüşöçıİĞÜŞÖÇ]/.test(p1.value) || !/\d/.test(p1.value)) return hata('Parola en az 8 karakter olmalı ve harf ile rakam içermelidir.');
         if (p1.value !== p2.value) return hata('Parolalar eşleşmiyor.');
+        const btn = $('button', e.target); btn.disabled = true;
         const { error } = await sb.auth.updateUser({ password: p1.value });
+        btn.disabled = false;
         if (error) return hata(supabaseHata(error));
         modalKapat(); toast('Parolan başarıyla değiştirildi.');
       };
@@ -872,29 +1048,34 @@
       const secenekler = aktifKayitlar(AKTIF).flatMap((k) => k.ders.sinavlar.map((s) => ({ k, s, n: k.notlar.find((x) => x.sinav_id === s.id) })))
         .filter((x) => x.n);
       const g = modalAc('Not İtiraz', 'fa-regular fa-file-lines', `
-        <form id="f-itiraz">
+        ${secenekler.length ? `<form id="f-itiraz">
           <label class="alan"><span>İtiraz edilecek sınav</span>
             <select class="girdi" name="not" required>${secenekler.map(({ k, s, n }) =>
               `<option value="${n.id}" ${n.id === seciliNotId ? 'selected' : ''}>${esc(k.ders.kod)} · ${esc(s.tur)} — ${n.girmedi ? 'GM' : fmtNot(n.puan)}</option>`).join('')}</select></label>
           <label class="alan"><span>Gerekçe</span><textarea class="girdi" name="gerekce" minlength="10" maxlength="1000" placeholder="Örn: 3. sorunun puanlamasının yeniden değerlendirilmesini talep ediyorum…" required></textarea></label>
           <button class="btn birincil genis">İtirazı Gönder</button>
-        </form>
+        </form>` : '<p class="bos" style="padding:10px">Bu dönem itiraz edilebilecek ilan edilmiş notun yok.</p>'}
         <h4 style="margin:24px 0 8px">İtirazlarım</h4><div id="itirazlarim"><div class="skeleton" style="height:40px"></div></div>`);
       const listele = async () => {
         const { data } = await sb.from('not_itirazlari').select('*, not:notlar(puan, sinav:sinavlar(tur, ders:dersler(kod)))').order('tarih', { ascending: false });
         const el = $('#itirazlarim');
         if (!el) return;
         el.innerHTML = data?.length ? data.map((i) => `
-          <div class="hareket"><span><b>${esc(i.not?.sinav?.ders?.kod)}</b> · ${esc(i.not?.sinav?.tur)}<br><small class="soluk">${fmtTarih(i.tarih)}</small></span>
+          <div class="hareket"><span><b>${esc(i.not?.sinav?.ders?.kod)}</b> · ${esc(i.not?.sinav?.tur)}<br><small class="soluk">${fmtTarih(i.tarih)}</small>
+            ${i.yanit ? `<br><small class="itiraz-yanit"><i class="fa-solid fa-reply"></i> ${esc(i.yanit)}</small>` : ''}</span>
             <span class="rozet ${i.durum === 'Kabul' ? 'yesil' : i.durum === 'Ret' ? 'kirmizi' : 'sari'}">${esc(i.durum)}</span></div>`).join('')
           : '<p class="soluk" style="margin:0">Henüz itirazın yok.</p>';
       };
       listele();
-      $('#f-itiraz', g).onsubmit = async (e) => {
+      const form = $('#f-itiraz', g);
+      if (!form) return;
+      form.onsubmit = async (e) => {
         e.preventDefault();
         const f = e.target;
         if (f.gerekce.value.trim().length < 10) return toast('Gerekçe en az 10 karakter olmalı.', 'hata');
+        const btn = $('button', f); btn.disabled = true;
         const { error } = await sb.from('not_itirazlari').insert({ ogrenci_id: S.ogr.id, not_id: +f.not.value, gerekce: f.gerekce.value.trim() });
+        btn.disabled = false;
         if (error) return toast(error.code === '23505' ? 'Bu sınav notu için zaten itiraz ettin.' : supabaseHata(error), 'hata');
         f.gerekce.value = '';
         toast('İtirazın alındı. Durumunu buradan takip edebilirsin.');
@@ -950,11 +1131,12 @@
         const cuma = new Date(pzt); cuma.setDate(pzt.getDate() + 4);
         const { data, error } = await sb.from('yemek_menusu').select('*').gte('tarih', isoGun(pzt)).lte('tarih', isoGun(cuma)).order('tarih');
         if (error) return toast(supabaseHata(error), 'hata');
+        if (!g.isConnected) return;
         g.innerHTML = `
-          <div class="panel-baslik"><button class="btn kucuk cerceve" id="m-geri"><i class="fa-solid fa-chevron-left"></i></button>
+          <div class="panel-baslik"><button class="btn kucuk cerceve" id="m-geri" aria-label="Önceki hafta"><i class="fa-solid fa-chevron-left"></i></button>
             <b>${fmtTarih(pzt, { saat: false })} – ${fmtTarih(cuma, { saat: false })}</b>
-            <button class="btn kucuk cerceve" id="m-ileri"><i class="fa-solid fa-chevron-right"></i></button></div>
-          <div class="menu-hafta">${Array.from({ length: 5 }, (_, i) => {
+            <button class="btn kucuk cerceve" id="m-ileri" aria-label="Sonraki hafta"><i class="fa-solid fa-chevron-right"></i></button></div>
+          <div class="menu-hafta kademeli">${Array.from({ length: 5 }, (_, i) => {
             const t = new Date(pzt); t.setDate(pzt.getDate() + i);
             const m = data.find((x) => x.tarih === isoGun(t));
             return `<div class="menu-gun ${isoGun(t) === isoGun(bugun) ? 'bugun' : ''}">
@@ -963,6 +1145,7 @@
                 : '<span class="soluk">Menü yok</span>'}</div>`;
           }).join('')}</div>
           <p class="soluk" style="font-size:13px;margin-bottom:0">Öğle yemeği: 11:30–14:00 · Merkez Yemekhane · Öğrenci fiyatı 40 TL</p>`;
+        animasyonlar(g);
         $('#m-geri').onclick = () => { S.menuHaftaKaydir--; ciz(); };
         $('#m-ileri').onclick = () => { S.menuHaftaKaydir++; ciz(); };
       };
@@ -979,6 +1162,7 @@
           sb.from('kart_hareketleri').select('*').order('tarih', { ascending: false }).limit(8),
         ]);
         if (b.error || h.error) return toast(supabaseHata(b.error || h.error), 'hata');
+        if (!g.isConnected) return;
         g.innerHTML = `
           <div class="kampus-kart"><small>Güncel bakiye</small><div class="bakiye-buyuk">${fmtPara(b.data)}</div>
             <div class="kk-alt"><span>${esc(S.ogr.ad)} ${esc(trUp(S.ogr.soyad))} · ${esc(S.ogr.ogrenci_no)}</span><i class="fa-solid fa-anchor fa-2x" style="opacity:.6"></i></div></div>
@@ -987,12 +1171,13 @@
           <p class="soluk" style="font-size:12px;text-align:center">Demo: gerçek ödeme alınmaz, yalnızca veritabanına hareket eklenir.</p>
           <h4 style="margin:16px 0 0">Son hareketler</h4>
           <div class="hareketler">${h.data.map((x) => `<div class="hareket"><span>${esc(x.aciklama)}<br><small class="soluk">${fmtTarih(x.tarih)}</small></span>
-            <span class="${x.tutar > 0 ? 'art' : 'eks'}">${x.tutar > 0 ? '+' : ''}${fmtPara(x.tutar)}</span></div>`).join('')}</div>`;
+            <span class="${x.tutar > 0 ? 'art' : 'eks'}">${x.tutar > 0 ? '+' : ''}${fmtPara(x.tutar)}</span></div>`).join('') || '<p class="soluk">Hareket yok.</p>'}</div>`;
         $$('[data-tutar]', g).forEach((bt) => bt.onclick = () => { secili = +bt.dataset.tutar; ciz(); });
         $('#yukle', g).onclick = async (e) => {
-          e.currentTarget.disabled = true;
+          const btn = e.currentTarget;
+          btn.disabled = true; btn.classList.add('yukleniyor-btn');
           const { error } = await sb.rpc('kart_yukle', { p_tutar: secili });
-          if (error) return toast(supabaseHata(error), 'hata');
+          if (error) { btn.disabled = false; btn.classList.remove('yukleniyor-btn'); return toast(supabaseHata(error), 'hata'); }
           toast(`${secili} ₺ kartına yüklendi.`);
           ciz();
           if ($('#mini-kart')) kartMini();
@@ -1005,71 +1190,121 @@
       const s = new Date().getHours();
       const doluluk = Math.round(Math.min(95, Math.max(8, 20 + 60 * Math.sin(((s - 8) / 14) * Math.PI))));
       modalAc('Kütüphane', 'fa-solid fa-book', `
-        <div class="ozet"><small>Merkez Kütüphane anlık doluluk (tahmini)</small><b>%${doluluk}</b>
+        <div class="ozet"><small>Merkez Kütüphane anlık doluluk (tahmini)</small><b>%${sayi(doluluk)}</b>
           <div class="doluluk"><span style="width:${doluluk}%"></span></div>
           <small>${doluluk > 75 ? 'Oldukça kalabalık — Denizcilik Fakültesi okuma salonunu deneyebilirsin.' : 'Rahatça yer bulabilirsin.'}</small></div>
         <ul class="bilgi-liste" style="margin-top:14px">
           <li><i class="fa-regular fa-clock"></i><div><b>Çalışma saatleri</b><br><span class="soluk">Hafta içi 08:00–23:00 · Hafta sonu 10:00–20:00 · Final döneminde 7/24</span></div></li>
-          <li><i class="fa-solid fa-book-open-reader"></i><div><b>Ödünç alma</b><br><span class="soluk">Lisans öğrencileri 15 gün süreyle 5 kitap ödünç alabilir.</span></div></li>
-          <li><i class="fa-solid fa-database"></i><div><b>E-kaynaklar</b><br><span class="soluk">Kampüs dışından erişim için öğrenci e-postan ile giriş yapabilirsin.</span></div></li>
+          <li><i class="fa-solid fa-book-open-reader"></i><div><b>Ödünç alma</b><br><span class="soluk">${S.rol === 'hoca' ? 'Akademik personel 30 gün süreyle 10 kitap ödünç alabilir.' : 'Lisans öğrencileri 15 gün süreyle 5 kitap ödünç alabilir.'}</span></div></li>
+          <li><i class="fa-solid fa-database"></i><div><b>E-kaynaklar</b><br><span class="soluk">Kampüs dışından erişim için kurumsal e-postan ile giriş yapabilirsin.</span></div></li>
         </ul>`);
+      animasyonlar($('.modal'));
     },
 
     wifi() {
+      const eposta = S.rol === 'hoca' ? HOCA.eposta() : S.ogr?.eposta;
       modalAc('Wi-Fi Bağlantı', 'fa-solid fa-wifi', `
         <ul class="bilgi-liste">
           <li><i class="fa-solid fa-tower-broadcast"></i><div><b>Ağ adı (SSID): eduroam</b><br><span class="soluk">Tüm kampüs binalarında ve yurtlarda geçerlidir.</span></div></li>
-          <li><i class="fa-solid fa-user"></i><div><b>Kullanıcı adı</b><br><span class="soluk">${esc(S.ogr.eposta)}</span></div></li>
-          <li><i class="fa-solid fa-key"></i><div><b>Parola</b><br><span class="soluk">Öğrenci bilgi sistemi parolan</span></div></li>
+          <li><i class="fa-solid fa-user"></i><div><b>Kullanıcı adı</b><br><span class="soluk">${esc(eposta)}</span></div></li>
+          <li><i class="fa-solid fa-key"></i><div><b>Parola</b><br><span class="soluk">Bilgi sistemi parolan</span></div></li>
           <li><i class="fa-solid fa-shield"></i><div><b>Güvenlik</b><br><span class="soluk">EAP yöntemi: PEAP · Aşama 2: MSCHAPv2 · Sertifika: Sistem sertifikalarını kullan</span></div></li>
         </ul>`);
     },
 
     kisayollar() {
       modalAc('Klavye Kısayolları', 'fa-regular fa-keyboard', `
-        <ul class="bilgi-liste">
+        <ul class="bilgi-liste">${S.rol === 'hoca' ? HOCA.kisayollar : `
           <li><kbd>1</kbd>–<kbd>8</kbd><div>Sekmeler arasında geçiş</div></li>
           <li><kbd>M</kbd><div>Yemek menüsü</div></li>
           <li><kbd>?</kbd><div>Bu pencere</div></li>
-          <li><kbd>Esc</kbd><div>Pencereyi kapat</div></li>
+          <li><kbd>Esc</kbd><div>Pencereyi kapat</div></li>`}
         </ul>`);
     },
   };
 
   /* =========================================================
+     ROLLER
+     ========================================================= */
+  const OGRENCI = {
+    SEKMELER: ['ana', 'sohbet', 'duyurular', 'notdurum', 'hedef', 'program', 'transkript', 'kayit'],
+    sistemAdi: 'Öğrenci Bilgi Sistemi', sohbetSekmesi: 'sohbet',
+    sayfalar: { ana: anaSayfa, sohbet: sohbetSayfa, duyurular: duyurularSayfa, notdurum: notDurumSayfa, hedef: hedefSayfa, program: programSayfa, transkript: transkriptSayfa, kayit: kayitOnaySayfa },
+    yukle: verileriYukle, hero: heroCiz, kanalAc: ogrenciKanaliniAc,
+  };
+
+  // Öğretim üyesi modülüne ortak yardımcılar verilir (js/hoca.js)
+  const HOCA = window.HocaModulu({
+    sb, C, AKTIF, HARFLER, GUNLER, RENKLER, $, $$, esc, pad, trUp, harfNotu, harfRozet, fmtNot, fmtTarih, isoGun, hocaAd,
+    toast, modalAc, modalKapat, onayla, supabaseHata, histogram, duyuruKarti, duyurularSayfa, programCiz, mesajlarHtml,
+    animasyonlar, csvIndir, cip, sayi, sekme: () => S.sekme, sekmeAc,
+  });
+  const rol = () => (S.rol === 'hoca' ? HOCA : OGRENCI);
+
+  /* =========================================================
      OLAY BAĞLAMA
      ========================================================= */
   document.addEventListener('click', (e) => {
+    if ($('#uygulama').hidden) return;
     const sekme = e.target.closest('[data-sekme]');
-    if (sekme) { modalKapat(); sekmeAc(sekme.dataset.sekme); window.scrollTo({ top: $('#sekmeler').offsetTop - 90, behavior: 'smooth' }); return; }
+    if (sekme) {
+      modalKapat();
+      sekmeAc(sekme.dataset.sekme).then((ok) => { if (ok) window.scrollTo({ top: $('#sekmeler').offsetTop - 90, behavior: AZ_HAREKET.matches ? 'auto' : 'smooth' }); });
+      return;
+    }
     const islem = e.target.closest('[data-islem]');
-    if (islem) { ISLEMLER[islem.dataset.islem]?.(); return; }
-    const analiz = e.target.closest('tr.tikla[data-analiz]');
-    if (analiz) { const [k, s] = analiz.dataset.analiz.split(':').map(Number); analizAc(k, s); return; }
+    if (islem) { (S.rol === 'hoca' && HOCA.islemler[islem.dataset.islem] || ISLEMLER[islem.dataset.islem])?.(); return; }
+    if (S.rol === 'hoca' && HOCA.tikla(e)) return;
+    const analiz = e.target.closest('tr.tikla[data-analiz], [data-analiz-kart]');
+    if (analiz) { const [k, s] = (analiz.dataset.analiz || analiz.dataset.analizKart).split(':').map(Number); analizAc(k, s); return; }
     const devam = e.target.closest('[data-devam]');
     if (devam) { devamsizlikRaporu(+devam.dataset.devam); return; }
     const itiraz = e.target.closest('[data-itiraz-not]');
     if (itiraz) { ISLEMLER.itiraz(+itiraz.dataset.itirazNot); return; }
     const duyuru = e.target.closest('[data-duyuru]');
-    if (duyuru) duyuru.classList.toggle('acik');
+    if (duyuru) { duyuru.classList.toggle('acik'); duyuru.setAttribute('aria-expanded', String(duyuru.classList.contains('acik'))); }
+  });
+
+  // Klavye ile erişim: Enter/Boşluk ile duyuru aç-kapa, analiz satırı aç
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-duyuru], tr.tikla[data-analiz], [data-analiz-kart]')) {
+      e.preventDefault();
+      e.target.click();
+    }
   });
 
   $('#daha-btn').addEventListener('click', () => {
     const d = $('#daha-fazla');
     d.hidden = !d.hidden;
     $('#daha-btn').classList.toggle('acik', !d.hidden);
+    $('#daha-btn').setAttribute('aria-expanded', String(!d.hidden));
     $('#daha-btn span').textContent = d.hidden ? 'Daha Fazla' : 'Daha Az';
   });
   $('#cikis-btn').addEventListener('click', cikisYap);
-  $('#ust-sohbet').addEventListener('click', () => sekmeAc('sohbet'));
+  $('#ust-sohbet').addEventListener('click', () => sekmeAc(rol().sohbetSekmesi));
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') return modalKapat();
-    if ($('#uygulama').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && $('.modal-arka')) return modalKapat();
+    if ($('#uygulama').hidden) return;
+    if (S.rol === 'hoca' && HOCA.tus(e)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || $('.modal-arka')) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-    if (/^[1-8]$/.test(e.key)) sekmeAc(SEKMELER[+e.key - 1]);
+    const sekmeler = rol().SEKMELER;
+    if (/^[1-9]$/.test(e.key) && +e.key <= sekmeler.length) sekmeAc(sekmeler[+e.key - 1]);
     else if (e.key.toLowerCase() === 'm') ISLEMLER.yemek();
     else if (e.key === '?') ISLEMLER.kisayollar();
+  });
+
+  // Tarayıcının geri / ileri düğmeleri sekmeler arasında gezer
+  window.addEventListener('popstate', async () => {
+    if ($('#uygulama').hidden) return;
+    const ok = await sekmeAc(location.hash.slice(1) || 'ana', { gecmis: false });
+    if (!ok) history.pushState(null, '', '#' + S.sekme);
+  });
+
+  // Kaydedilmemiş not varken sayfa kapatılırsa uyar
+  window.addEventListener('beforeunload', (e) => {
+    if (S.rol === 'hoca' && HOCA.kaydedilmemis()) { e.preventDefault(); e.returnValue = ''; }
   });
 
   /* =========================================================
@@ -1082,6 +1317,7 @@
     havaUygula();
     toast(havaMod === 'canli' ? 'Canlı hava durumuna dönüldü.' : 'Hava önizlemesi: ' + { kar: 'kar', yagmur: 'yağmur', acik: 'güneşli' }[havaMod]);
   });
+  girisRolSec(girisRol, false);
   havaDurumu();
   setInterval(havaDurumu, 15 * 60 * 1000);
 
@@ -1091,7 +1327,7 @@
 
   (async () => {
     const { data: { session } } = await sb.auth.getSession();
-    if (session) await paneliAc();
+    if (session) await paneliAc(session);
     else girisGoster();
   })();
 })();

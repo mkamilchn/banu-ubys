@@ -3,16 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BANÜ Öğrenci Bilgi Sistemi</title>
+  <title>BANÜ Bilgi Sistemi</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Bandırma Onyedi Eylül Üniversitesi Öğrenci Bilgi Sistemi (ödev projesi, Supabase)">
+  <meta name="description" content="Bandırma Onyedi Eylül Üniversitesi öğrenci ve öğretim üyesi bilgi sistemi (ödev projesi, Supabase)">
+  <meta name="theme-color" content="#0b5ea8">
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <link rel="preload" as="image" href="img/kampus.webp" type="image/webp">
+  <link rel="preconnect" href="https://xuksvjqcnofgbmvqtfrr.supabase.co" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/art.js" defer></script>
+  <script src="js/hoca.js" defer></script>
+  <script src="js/app.js" defer></script>
 </head>
-<body>
+<body data-rol="ogrenci">
 
   <!-- ============ GİRİŞ EKRANI ============ -->
   <section id="giris" class="giris" hidden>
@@ -21,12 +30,12 @@
         <div class="logo" data-logo></div>
         <div>
           <strong>Bandırma Onyedi Eylül Üniversitesi</strong>
-          <span>Öğrenci Bilgi Sistemi</span>
+          <span id="g-sistem">Öğrenci Bilgi Sistemi</span>
         </div>
       </div>
       <div class="giris-slogan">
         <h1>Yeni Nesil<br><span>Devlet Üniversitesi</span></h1>
-        <p>Derslerin, sınav notların, ders programın ve danışmanın tek ekranda.</p>
+        <p id="g-slogan">Derslerin, sınav notların, ders programın ve danışmanın tek ekranda.</p>
       </div>
       <div class="giris-art" data-art="login"></div>
       <div class="hero-parcacik" data-parcacik></div>
@@ -35,16 +44,23 @@
     <div class="giris-sag">
       <form id="giris-form" class="giris-kart" novalidate>
         <div class="logo buyuk" data-logo></div>
-        <h2>Öğrenci Girişi</h2>
-        <p class="soluk">Kurumsal öğrenci e-postan ve şifrenle giriş yap.</p>
+
+        <div class="rol-sec" role="tablist" aria-label="Giriş türü">
+          <span class="rol-gosterge" aria-hidden="true"></span>
+          <button type="button" role="tab" data-rol-sec="ogrenci" aria-selected="true"><i class="fa-solid fa-user-graduate"></i> Öğrenci</button>
+          <button type="button" role="tab" data-rol-sec="hoca" aria-selected="false"><i class="fa-solid fa-chalkboard-user"></i> Öğretim Üyesi</button>
+        </div>
+
+        <h2 id="g-baslik">Öğrenci Girişi</h2>
+        <p class="soluk" id="g-aciklama">Kurumsal öğrenci e-postan ve şifrenle giriş yap.</p>
 
         <label class="alan">
-          <span>Öğrenci E-postası</span>
+          <span id="g-etiket">Öğrenci E-postası</span>
           <div class="girdi">
             <i class="fa-regular fa-envelope"></i>
             <input id="g-eposta" type="text" autocomplete="username" placeholder="ogrencino@ogr.bandirma.edu.tr" required>
           </div>
-          <small class="soluk">Sadece öğrenci numaranı da yazabilirsin.</small>
+          <small class="soluk" id="g-ipucu">Sadece öğrenci numaranı da yazabilirsin.</small>
         </label>
 
         <label class="alan">
@@ -66,24 +82,25 @@
         <div class="giris-alt">
           <span><i class="fa-solid fa-shield-halved"></i> Supabase Auth ile korunur</span>
         </div>
-        <p class="demo-not">Bu site bir <b>ödev / demo</b> projesidir; gerçek BANÜ sistemi değildir. Tüm öğrenci verileri hayalidir.</p>
+        <p class="demo-not">Bu site bir <b>ödev / demo</b> projesidir; gerçek BANÜ sistemi değildir. Tüm öğrenci ve öğretim üyesi verileri hayalidir.</p>
       </form>
     </div>
   </section>
 
-  <!-- ============ PANEL ============ -->
+  <!-- ============ PANEL (öğrenci ve öğretim üyesi aynı iskeleti kullanır) ============ -->
   <div id="uygulama" hidden>
     <header class="ust">
       <div class="ust-marka">
         <div class="logo" data-logo></div>
         <div>
           <strong>Bandırma Onyedi Eylül Üniversitesi</strong>
-          <span>Öğrenci Bilgi Sistemi</span>
+          <span id="ust-sistem">Öğrenci Bilgi Sistemi</span>
         </div>
       </div>
       <div class="ust-sag">
+        <span class="rol-etiket" data-rol="hoca"><i class="fa-solid fa-chalkboard-user"></i> Öğretim Üyesi</span>
         <button class="kare-btn" id="ust-sohbet" title="Sohbet"><i class="fa-solid fa-comments"></i><span class="nokta" id="sohbet-rozet" hidden></span></button>
-        <button class="cikis-btn" id="cikis-btn"><i class="fa-solid fa-arrow-right-from-bracket"></i> Çıkış Yap</button>
+        <button class="cikis-btn" id="cikis-btn"><i class="fa-solid fa-arrow-right-from-bracket"></i> <span>Çıkış Yap</span></button>
       </div>
     </header>
 
@@ -92,24 +109,28 @@
         <div class="kart yan-kart">
           <div class="yan-baslik"><span class="ikon-kutu mavi"><i class="fa-solid fa-table-cells-large"></i></span> Diğer İşlemler</div>
           <nav class="yan-liste">
-            <button data-islem="iletisim"><i class="fa-solid fa-phone"></i> İletişim Güncelle</button>
+            <button data-islem="iletisim" data-rol="ogrenci"><i class="fa-solid fa-phone"></i> İletişim Güncelle</button>
+            <button data-islem="ofis" data-rol="hoca"><i class="fa-regular fa-id-badge"></i> Ofis ve İletişim</button>
             <button data-islem="parola"><i class="fa-solid fa-lock"></i> Parola Değiştir</button>
-            <button data-islem="itiraz"><i class="fa-regular fa-file-lines"></i> Not İtiraz</button>
-            <button data-islem="dersSecme"><i class="fa-regular fa-pen-to-square"></i> Ders Seçme</button>
+            <button data-islem="itiraz" data-rol="ogrenci"><i class="fa-regular fa-file-lines"></i> Not İtiraz</button>
+            <button data-sekme="itirazlar" data-rol="hoca"><i class="fa-solid fa-scale-balanced"></i> Not İtirazları</button>
+            <button data-islem="dersSecme" data-rol="ogrenci"><i class="fa-regular fa-pen-to-square"></i> Ders Seçme</button>
+            <button data-sekme="notgiris" data-rol="hoca"><i class="fa-regular fa-pen-to-square"></i> Not Girişi</button>
             <div class="daha" id="daha-fazla" hidden>
-              <button data-islem="belge"><i class="fa-solid fa-stamp"></i> Öğrenci Belgesi</button>
-              <button data-sekme="transkript"><i class="fa-solid fa-scroll"></i> Transkript</button>
+              <button data-islem="belge" data-rol="ogrenci"><i class="fa-solid fa-stamp"></i> Öğrenci Belgesi</button>
+              <button data-sekme="transkript" data-rol="ogrenci"><i class="fa-solid fa-scroll"></i> Transkript</button>
+              <button data-islem="sinifListesi" data-rol="hoca"><i class="fa-solid fa-list-ol"></i> Sınıf Listesi (CSV)</button>
               <button data-islem="kisayollar"><i class="fa-regular fa-keyboard"></i> Klavye Kısayolları</button>
             </div>
           </nav>
-          <button class="daha-btn" id="daha-btn"><i class="fa-solid fa-chevron-down"></i> <span>Daha Fazla</span></button>
+          <button class="daha-btn" id="daha-btn" aria-expanded="false"><i class="fa-solid fa-chevron-down"></i> <span>Daha Fazla</span></button>
         </div>
 
         <div class="kart yan-kart">
           <div class="yan-baslik"><span class="ikon-kutu sari"><i class="fa-solid fa-bolt"></i></span> Hızlı İşlemler</div>
           <div class="hizli">
             <button data-islem="yemek"><span class="ikon-kutu"><i class="fa-solid fa-utensils"></i></span> Yemek Menüsü</button>
-            <button data-islem="kart"><span class="ikon-kutu"><i class="fa-regular fa-credit-card"></i></span> Kart Para Yükleme</button>
+            <button data-islem="kart" data-rol="ogrenci"><span class="ikon-kutu"><i class="fa-regular fa-credit-card"></i></span> Kart Para Yükleme</button>
             <button data-islem="kutuphane"><span class="ikon-kutu"><i class="fa-solid fa-book"></i></span> Kütüphane</button>
             <button data-islem="wifi"><span class="ikon-kutu"><i class="fa-solid fa-wifi"></i></span> Wi-Fi Bağlantı</button>
           </div>
@@ -120,24 +141,27 @@
         <section class="kart hero" id="hero">
           <div class="hero-parcacik" data-parcacik></div>
           <div class="hero-art" data-art="hero"></div>
-          <button class="hava" id="hava" hidden title="Canlı hava durumu · tıkla: kar / yağmur / gece önizlemesi"></button>
+          <button class="hava" id="hava" hidden title="Canlı hava durumu · tıkla: kar / yağmur / güneşli önizlemesi"></button>
           <div class="hero-metin">
             <span class="soluk buyuk-soluk">Hoş geldiniz</span>
             <h1 id="h-ad"></h1>
-            <p class="soluk">Bandırma Onyedi Eylül Üniversitesi<br>Öğrenci Bilgi Sistemi</p>
+            <p class="soluk" id="h-alt">Bandırma Onyedi Eylül Üniversitesi<br>Öğrenci Bilgi Sistemi</p>
           </div>
           <div class="cipler" id="cipler"></div>
         </section>
 
-        <nav class="kart sekmeler" id="sekmeler">
+        <nav class="kart sekmeler" id="sekmeler" aria-label="Sekmeler">
           <button data-sekme="ana"><i class="fa-solid fa-house"></i> Ana Sayfa</button>
-          <button data-sekme="sohbet"><i class="fa-solid fa-comments"></i> Sohbet</button>
+          <button data-sekme="sohbet" data-rol="ogrenci"><i class="fa-solid fa-comments"></i> Sohbet</button>
+          <button data-sekme="notgiris" data-rol="hoca"><i class="fa-solid fa-pen-to-square"></i> Not Girişi</button>
+          <button data-sekme="itirazlar" data-rol="hoca"><i class="fa-solid fa-scale-balanced"></i> İtirazlar <span class="sekme-sayi" id="itiraz-sayi" hidden></span></button>
+          <button data-sekme="danismanlik" data-rol="hoca"><i class="fa-solid fa-comments"></i> Danışmanlık <span class="sekme-sayi" id="mesaj-sayi" hidden></span></button>
           <button data-sekme="duyurular"><i class="fa-solid fa-bullhorn"></i> Duyurular</button>
-          <button data-sekme="notdurum"><i class="fa-solid fa-chart-column"></i> Not Durum</button>
-          <button data-sekme="hedef"><i class="fa-solid fa-bullseye"></i> Hedef Hesaplayıcı</button>
+          <button data-sekme="notdurum" data-rol="ogrenci"><i class="fa-solid fa-chart-column"></i> Not Durum</button>
+          <button data-sekme="hedef" data-rol="ogrenci"><i class="fa-solid fa-bullseye"></i> Hedef Hesaplayıcı</button>
           <button data-sekme="program"><i class="fa-regular fa-calendar-days"></i> Ders Programı</button>
-          <button data-sekme="transkript"><i class="fa-solid fa-scroll"></i> Transkript</button>
-          <button data-sekme="kayit"><i class="fa-regular fa-square-check"></i> Kayıt Onay</button>
+          <button data-sekme="transkript" data-rol="ogrenci"><i class="fa-solid fa-scroll"></i> Transkript</button>
+          <button data-sekme="kayit" data-rol="ogrenci"><i class="fa-regular fa-square-check"></i> Kayıt Onay</button>
         </nav>
 
         <div id="icerik"></div>
@@ -145,7 +169,7 @@
     </div>
 
     <footer class="alt">
-      Bandırma Onyedi Eylül Üniversitesi · Öğrenci Bilgi Sistemi — <b>ödev / demo</b> projesi · Veriler hayalidir · Supabase ile güçlendirildi
+      Bandırma Onyedi Eylül Üniversitesi · Bilgi Sistemi — <b>ödev / demo</b> projesi · Veriler hayalidir · Supabase ile güçlendirildi
     </footer>
   </div>
 
@@ -155,10 +179,5 @@
   </div>
 
   <div id="toastlar" class="toastlar" aria-live="polite"></div>
-
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js"></script>
-  <script src="js/art.js"></script>
-  <script src="js/app.js"></script>
 </body>
 </html>
