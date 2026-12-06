@@ -164,7 +164,7 @@ Bakiye değiştirmek için **SQL Editor**'de:
 
 ```sql
 select bakiye_yukselt(250, '202601001');                       -- 250 ₺ yükle
-select bakiye_eksilt(40, '202601001', 'Yemekhane - Öğle yemeği'); -- 40 ₺ düş (açıklama isteğe bağlı)
+select bakiye_eksilt(55, '202601001', 'Yemekhane - Öğle yemeği'); -- 55 ₺ düş (açıklama isteğe bağlı)
 ```
 
 - İki fonksiyon da yeni bakiyeyi döndürür ve işlemi `kart_hareketleri` tablosuna kaydeder.
