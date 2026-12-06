@@ -42,8 +42,8 @@ Bir öğrenci "Parola Değiştir" ekranından şifresini değiştirirse, o hesap
 
 **Tasarım (verilen şablonun BANÜ uyarlaması)**
 - Giriş ekranında ve hoş geldin alanında **BANÜ kampüsü illüstrasyonu** (`img/kampus.webp`).
-- Bandırma için **canlı hava durumu** (Open-Meteo, 15 dakikada bir yenilenir). Kampüs görseli havaya göre değişir: karda gökyüzü griler, yer beyazlar ve kar yağar; yağmurda renkler solar ve yağmur yağar; siste kampüs puslanır; gece görsel lacivert bir gece görünümüne döner, ay ve yıldızlar çıkar.
-- Hava rozetine tıklayınca **önizleme** modları sırayla gelir (canlı → kar → yağmur → gece → açık); sunumda kar efektini göstermek için kar yağmasını beklemene gerek yok.
+- Bandırma için **canlı hava durumu** (Open-Meteo, 15 dakikada bir yenilenir). Kampüs görseli havaya göre değişir: karda gökyüzü griler, yer beyazlar ve kar yağar; yağmurda renkler solar ve yağmur yağar; siste kampüs puslanır. Akşam olunca görsel kararmaz, sadece hava rozetindeki ikon aya döner.
+- Hava rozetine tıklayınca **önizleme** modları sırayla gelir (canlı → kar → yağmur → açık); sunumda kar efektini göstermek için kar yağmasını beklemene gerek yok.
 - Üniversitenin logosu `img/banu-logo.png` dosyasından yüklenir. Dosya yoksa yerine basit bir SVG amblem çizilir.
 - Açık / koyu tema, mobil uyum, yazdırma (PDF) desteği.
 

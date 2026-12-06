@@ -658,10 +658,15 @@ html.gece .giris-slogan h1 span { color: #7cc0f5; }
 .giris-art { z-index: 0; }
 .giris-sol > *:not(.giris-art):not(.hero-parcacik) { position: relative; z-index: 2; }
 .kf { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(180deg, #eef5fd, #fafcfe 70%); transition: background .8s; }
-.kf-img { position: absolute; right: 0; bottom: 0; width: 80%; height: 100%; object-fit: cover; object-position: 70% 100%;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%); mask-image: linear-gradient(90deg, transparent 0, #000 16%);
+/* görsel kırpılmadan sağa yaslanır (tabela yazısı tam görünsün); sadece sol ve alt kenar yumuşakça kaybolur */
+.kf-img { position: absolute; right: 0; top: 0; width: 81%; height: auto;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 5%), linear-gradient(0deg, transparent 0, #000 12%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0, #000 5%), linear-gradient(0deg, transparent 0, #000 12%);
+  mask-composite: intersect;
   transition: filter .8s; user-select: none; }
-.kf-login .kf-img { left: 0; width: 100%; height: 56%; object-position: 24% 100%;
+.kf-login .kf-img { top: auto; bottom: 0; left: 0; width: 100%; height: 56%; object-fit: cover; object-position: 14% 100%;
+  -webkit-mask-composite: source-over; mask-composite: add;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22%); mask-image: linear-gradient(180deg, transparent 0, #000 22%); }
 .kf-kar, .kf-sis, .kf-gece { position: absolute; inset: 0; opacity: 0; transition: opacity .8s; pointer-events: none; }
 .kf-kar { background: linear-gradient(0deg, rgba(255,255,255,.92) 0, rgba(255,255,255,.55) 12%, transparent 30%), linear-gradient(180deg, rgba(120,140,165,.28), transparent 55%); }

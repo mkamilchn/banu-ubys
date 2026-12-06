@@ -225,7 +225,8 @@
 
   /* ---------- hava durumu: kampüs çizimi canlı havaya göre değişir ---------- */
   // Hava rozetine tıklayınca önizleme modları arasında geçilir (sunum için).
-  const HAVA_MODLARI = ['canli', 'kar', 'yagmur', 'gece', 'acik'];
+  // Akşam olunca kampüs görseli kararmaz; gece sadece rozetteki ikonda (ay) belli olur.
+  const HAVA_MODLARI = ['canli', 'kar', 'yagmur', 'acik'];
   let havaCanli = null;
   let havaMod = 'canli';
 
@@ -245,26 +246,22 @@
       const j = await r.json();
       havaCanli = { ...kodCoz(j.current.weather_code), sicaklik: j.current.temperature_2m, ruzgar: j.current.wind_speed_10m, gunduz: j.current.is_day === 1 };
     } catch {
-      const s = new Date().getHours();
       havaCanli = null;
-      document.documentElement.classList.toggle('gece', s >= 18 || s < 7);
     }
     havaUygula();
   }
 
   function havaUygula() {
     const onizleme = havaMod !== 'canli';
-    let h = havaCanli ? { ...havaCanli } : { ad: '', ikon: 'fa-cloud', tur: 'acik', gunduz: !document.documentElement.classList.contains('gece'), sicaklik: null, ruzgar: null };
+    let h = havaCanli ? { ...havaCanli } : { ad: '', ikon: 'fa-cloud', tur: 'acik', gunduz: true, sicaklik: null, ruzgar: null };
     if (havaMod === 'kar') h = { ...h, ad: 'Karlı', ikon: 'fa-snowflake', tur: 'kar', gunduz: true, sicaklik: -2 };
     if (havaMod === 'yagmur') h = { ...h, ad: 'Yağmurlu', ikon: 'fa-cloud-rain', tur: 'yagmur', gunduz: true, sicaklik: 9 };
-    if (havaMod === 'gece') h = { ...h, ad: 'Açık gece', ikon: 'fa-moon', tur: 'acik', gunduz: false, sicaklik: 4 };
     if (havaMod === 'acik') h = { ...h, ad: 'Güneşli', ikon: 'fa-sun', tur: 'acik', gunduz: true, sicaklik: 16 };
     if (!h.gunduz && h.ikon === 'fa-sun') h.ikon = 'fa-moon';
 
     const cl = document.documentElement.classList;
     ['hava-acik', 'hava-bulut', 'hava-yagmur', 'hava-kar', 'hava-sis', 'gece'].forEach((c) => cl.remove(c));
     cl.add('hava-' + h.tur);
-    if (!h.gunduz) cl.add('gece');
     parcaciklar(['kar', 'yagmur'].includes(h.tur) ? h.tur : '');
 
     const el = $('#hava');
@@ -1080,7 +1077,7 @@
   $('#hava').addEventListener('click', () => {
     havaMod = HAVA_MODLARI[(HAVA_MODLARI.indexOf(havaMod) + 1) % HAVA_MODLARI.length];
     havaUygula();
-    toast(havaMod === 'canli' ? 'Canlı hava durumuna dönüldü.' : 'Hava önizlemesi: ' + { kar: 'kar', yagmur: 'yağmur', gece: 'gece', acik: 'güneşli' }[havaMod]);
+    toast(havaMod === 'canli' ? 'Canlı hava durumuna dönüldü.' : 'Hava önizlemesi: ' + { kar: 'kar', yagmur: 'yağmur', acik: 'güneşli' }[havaMod]);
   });
   havaDurumu();
   setInterval(havaDurumu, 15 * 60 * 1000);
