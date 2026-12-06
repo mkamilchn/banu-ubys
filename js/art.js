@@ -163,3 +163,12 @@ window.banuLogo = function () {
   return `<img class="logo-img" src="img/banu-logo.png" alt="Bandırma Onyedi Eylül Üniversitesi logosu"
             onerror="this.outerHTML = window.banuLogoSVG()">`;
 };
+
+/* Gerçek kampüs görseli (img/kampus.webp). Hava durumu efektleri CSS filtreleri ve katmanlarla uygulanır. */
+window.kampusFoto = function (id) {
+  return '<div class="kf kf-' + id + '">' +
+    '<img class="kf-img" src="img/kampus.webp" alt="Bandırma Onyedi Eylül Üniversitesi kampüsü" draggable="false">' +
+    '<div class="kf-kar"></div><div class="kf-sis"></div>' +
+    '<div class="kf-gece"><span class="kf-ay"></span></div>' +
+    '</div>';
+};

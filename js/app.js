@@ -1076,7 +1076,7 @@
      BAŞLAT
      ========================================================= */
   $$('[data-logo]').forEach((el) => (el.innerHTML = window.banuLogo()));
-  $$('[data-art]').forEach((el) => (el.innerHTML = window.kampusSVG(el.dataset.art)));
+  $$('[data-art]').forEach((el) => (el.innerHTML = window.kampusFoto(el.dataset.art)));
   $('#hava').addEventListener('click', () => {
     havaMod = HAVA_MODLARI[(HAVA_MODLARI.indexOf(havaMod) + 1) % HAVA_MODLARI.length];
     havaUygula();

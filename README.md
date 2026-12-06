@@ -41,8 +41,8 @@ Bir öğrenci "Parola Değiştir" ekranından şifresini değiştirirse, o hesap
 ## Özellikler
 
 **Tasarım (verilen şablonun BANÜ uyarlaması)**
-- Giriş ekranında ve hoş geldin alanında elle çizilmiş, hareketli bir **BANÜ kampüsü**: cam kuleli Rektörlük, radarı dönen Denizcilik Fakültesi, kemerli spor salonu, dalgalanan bayraklar, giriş tabelası, sokak lambaları ve arkada Marmara.
-- Bandırma için **canlı hava durumu** (Open-Meteo, 15 dakikada bir yenilenir). Kampüs çizimi havaya göre değişir: karda çatılar ve çimler beyazlar ve kar yağar; yağmurda gökyüzü griler, su birikintileri oluşur; siste kampüs puslanır; gece gökyüzü kararır, ay ve yıldızlar çıkar, pencereler ve lambalar yanar.
+- Giriş ekranında ve hoş geldin alanında **BANÜ kampüsü illüstrasyonu** (`img/kampus.webp`).
+- Bandırma için **canlı hava durumu** (Open-Meteo, 15 dakikada bir yenilenir). Kampüs görseli havaya göre değişir: karda gökyüzü griler, yer beyazlar ve kar yağar; yağmurda renkler solar ve yağmur yağar; siste kampüs puslanır; gece görsel lacivert bir gece görünümüne döner, ay ve yıldızlar çıkar.
 - Hava rozetine tıklayınca **önizleme** modları sırayla gelir (canlı → kar → yağmur → gece → açık); sunumda kar efektini göstermek için kar yağmasını beklemene gerek yok.
 - Üniversitenin logosu `img/banu-logo.png` dosyasından yüklenir. Dosya yoksa yerine basit bir SVG amblem çizilir.
 - Açık / koyu tema, mobil uyum, yazdırma (PDF) desteği.
@@ -118,5 +118,6 @@ css/style.css     tüm stiller (açık/koyu tema, mobil, yazdırma)
 js/config.js      Supabase adresi ve publishable anahtar
 js/art.js         Kampüs çizimi (SVG) ve logo yükleyici
 img/banu-logo.png Üniversite logosu (isteğe bağlı)
+img/kampus.webp   Kampüs illüstrasyonu
 js/app.js         uygulama mantığı (Auth, sorgular, RPC, Realtime)
 ```

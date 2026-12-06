@@ -652,3 +652,50 @@ kbd { background: var(--yumusak); border: 1px solid var(--cizgi); border-bottom-
   body.modal-yazdir .modal-bas { display: none; }
 }
 html.gece .giris-slogan h1 span { color: #7cc0f5; }
+
+/* ---------- gerçek kampüs görseli ---------- */
+.hero-art, .giris-art { inset: 0; width: auto; height: auto; }
+.giris-art { z-index: 0; }
+.giris-sol > *:not(.giris-art):not(.hero-parcacik) { position: relative; z-index: 2; }
+.kf { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(180deg, #eef5fd, #fafcfe 70%); transition: background .8s; }
+.kf-img { position: absolute; right: 0; bottom: 0; width: 80%; height: 100%; object-fit: cover; object-position: 70% 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%); mask-image: linear-gradient(90deg, transparent 0, #000 16%);
+  transition: filter .8s; user-select: none; }
+.kf-login .kf-img { left: 0; width: 100%; height: 56%; object-position: 24% 100%;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 22%); mask-image: linear-gradient(180deg, transparent 0, #000 22%); }
+.kf-kar, .kf-sis, .kf-gece { position: absolute; inset: 0; opacity: 0; transition: opacity .8s; pointer-events: none; }
+.kf-kar { background: linear-gradient(0deg, rgba(255,255,255,.92) 0, rgba(255,255,255,.55) 12%, transparent 30%), linear-gradient(180deg, rgba(120,140,165,.28), transparent 55%); }
+.kf-sis { background: linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,.7)); }
+.kf-gece { background:
+  radial-gradient(1.5px 1.5px at 12% 18%, #fff 99%, transparent), radial-gradient(1.2px 1.2px at 28% 9%, #fff 99%, transparent),
+  radial-gradient(1.6px 1.6px at 44% 22%, #fff 99%, transparent), radial-gradient(1.2px 1.2px at 58% 6%, #fff 99%, transparent),
+  radial-gradient(1.4px 1.4px at 71% 15%, #fff 99%, transparent), radial-gradient(1.2px 1.2px at 86% 8%, #fff 99%, transparent),
+  radial-gradient(1.3px 1.3px at 93% 26%, #fff 99%, transparent), radial-gradient(1.2px 1.2px at 36% 30%, #fff 99%, transparent); }
+.kf-ay { position: absolute; top: 12%; right: 30%; width: 34px; height: 34px; border-radius: 50%; box-shadow: inset -9px 4px 0 0 #fde68a; filter: drop-shadow(0 0 10px rgba(253,230,138,.6)); }
+.kf-login .kf-ay { top: 34%; right: 16%; }
+
+/* hava durumuna göre görsel */
+html.hava-bulut .kf-img { filter: saturate(.75) brightness(.97); }
+html.hava-yagmur .kf-img { filter: grayscale(.55) brightness(.9) contrast(1.05); }
+html.hava-yagmur .kf { background: linear-gradient(180deg, #cfd8e3, #eef2f6 70%); }
+html.hava-yagmur .kf-sis { opacity: .35; background: linear-gradient(180deg, rgba(90,105,125,.45), rgba(90,105,125,.1)); }
+html.hava-kar .kf-img { filter: grayscale(.35) brightness(1.04); }
+html.hava-kar .kf { background: linear-gradient(180deg, #d5dfeb, #f3f6fa 70%); }
+html.hava-kar .kf-kar { opacity: 1; }
+html.hava-sis .kf-img { filter: grayscale(.3) blur(1.2px); }
+html.hava-sis .kf-sis { opacity: 1; }
+
+/* koyu tema ve gece: çizim negatife çevrilip lacivert bir "gece" görünümü alır, pencereler aydınlanır */
+html.koyu .kf { background: linear-gradient(180deg, #0d1628, #121b2e 70%); }
+html.koyu .kf-img { filter: invert(1) hue-rotate(180deg) brightness(.9) saturate(1.2); }
+html.gece .kf { background: linear-gradient(180deg, #071226, #0d1d3a 70%); }
+html.gece .kf-img { filter: invert(1) hue-rotate(180deg) brightness(1.05) saturate(1.5); }
+html.gece.hava-yagmur .kf-img { filter: invert(1) hue-rotate(180deg) brightness(.9) saturate(.8); }
+html.gece.hava-kar .kf-img { filter: invert(1) hue-rotate(180deg) brightness(1.1) saturate(.9); }
+html.gece .kf-gece { opacity: 1; }
+html.gece.hava-yagmur .kf-gece, html.gece.hava-sis .kf-gece { opacity: .35; }
+html.gece .kf-kar { background: linear-gradient(0deg, rgba(220,232,248,.75) 0, rgba(220,232,248,.35) 12%, transparent 30%); }
+html.gece .kf-sis { background: linear-gradient(180deg, rgba(40,55,80,.5), rgba(40,55,80,.25)); }
+html.koyu .kf-kar { background: linear-gradient(0deg, rgba(220,232,248,.6) 0, rgba(220,232,248,.25) 12%, transparent 30%); }
+html.koyu .kf-sis { background: linear-gradient(180deg, rgba(40,55,80,.5), rgba(40,55,80,.25)); }
+@media (max-width: 900px) { .kf-img { width: 100%; opacity: .55; } }
