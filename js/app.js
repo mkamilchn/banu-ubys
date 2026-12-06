@@ -693,7 +693,7 @@
         <div class="ozet-izgara">
           <div class="ozet"><small>Genel Not Ortalaması (GNO)</small><b>${sir?.gno != null ? Number(sir.gno).toFixed(2) : '—'}</b></div>
           <div class="ozet"><small>Kazanılan AKTS</small><b>${sir?.kazanilan_akts ?? 0}</b></div>
-          <div class="ozet"><small>Bölüm Sıralaması</small><b>${sir ? `${sir.bolum_sira} / ${sir.bolum_mevcut}` : '—'}</b></div>
+          <div class="ozet"><small>Bölüm Sıralaması</small><b>${sir?.gno != null ? `${sir.bolum_sira} / ${sir.bolum_mevcut}` : '—'}</b></div>
         </div>
         <p class="soluk" style="font-size:12px;margin:0">Bu belge ödev/demo amaçlıdır ve resmî transkript yerine geçmez. Oluşturulma: ${fmtTarih(new Date())}</p>
       </section>`;

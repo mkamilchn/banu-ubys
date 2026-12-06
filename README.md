@@ -29,10 +29,13 @@ python -m http.server 5173
 
 | Bölüm | Numaralar |
 |---|---|
-| Bilgisayar Mühendisliği | 202501001 – 202501013 |
-| Deniz Ulaştırma İşletme Müh. | 202502001 – 202502013 |
-| Sosyal Hizmet | 202503001 – 202503012 |
-| İşletme | 202504001 – 202504012 |
+| Bilgisayar Mühendisliği | 202601001 – 202601010 |
+| Deniz Ulaştırma İşletme Müh. | 202602001 – 202602010 |
+| Sosyal Hizmet | 202603001 – 202603010 |
+| İşletme | 202604001 – 202604010 |
+| Yönetim Bilişim Sistemleri | 202605001 – 202605010 |
+
+Öğrencilerin hepsi 2026-2027 Güz döneminde başlamış **1. sınıf** öğrencileridir (kayıt yılı 2026).
 
 Bir öğrenci "Parola Değiştir" ekranından şifresini değiştirirse, o hesapta artık yeni şifre geçerli olur.
 
@@ -63,7 +66,7 @@ Bir öğrenci "Parola Değiştir" ekranından şifresini değiştirirse, o hesap
 | Yemek Menüsü | Haftalık menü (Aralık 2026), kalori bilgisi |
 | Kart Para Yükleme | Bakiye, hareket geçmişi, demo yükleme (gerçek ödeme alınmaz) |
 | Kütüphane, Wi-Fi, Öğrenci Belgesi | Bilgi ekranları ve yazdırılabilir öğrenci belgesi |
-| Klavye kısayolları | `1`–`8` sekmeler, `D` tema, `M` menü, `?` yardım |
+| Klavye kısayolları | `1`–`8` sekmeler, `M` menü, `?` yardım |
 
 ---
 
@@ -74,18 +77,20 @@ Proje: **banu-ubys** (`https://xuksvjqcnofgbmvqtfrr.supabase.co`). Migration'lar
 ### Tablolar (`public`)
 | Tablo | İçerik | Kayıt sayısı |
 |---|---|---|
-| `bolumler` | 4 bölüm ve fakülteleri | 4 |
-| `ogretim_uyeleri` | Öğretim üyeleri ve danışmanlar | 14 |
+| `bolumler` | 5 bölüm ve fakülteleri (YBS dahil) | 5 |
+| `ogretim_uyeleri` | Öğretim üyeleri ve danışmanlar | 17 |
 | `ogrenciler` | Öğrenciler (`auth_id` ile Supabase Auth'a bağlı) | 50 |
-| `dersler` | Dersler: dönem, AKTS, gün, saat, derslik, uzaktan / yüz yüze | 50 |
-| `kayitlar` | Öğrenci–ders kaydı ve devamsızlık | 700 |
-| `sinavlar` | Ara sınav, kısa sınav, final: ağırlık, sınav ve ilan tarihi | 118 |
-| `notlar` | Sınav notları (GM = girmedi) | 1250 |
+| `dersler` | 1. sınıf güz dersleri: AKTS, gün, saat, derslik, uzaktan / yüz yüze | 22 |
+| `kayitlar` | Öğrenci–ders kaydı ve devamsızlık | 300 |
+| `sinavlar` | Ara sınav, kısa sınav, final: ağırlık, sınav ve ilan tarihi | 66 |
+| `notlar` | Sınav notları (GM = girmedi) | 520 |
 | `duyurular`, `yemek_menusu` | Duyurular, Aralık menüsü | 8 / 23 |
 | `mesajlar` | Danışman sohbeti (Realtime açık) | – |
 | `not_itirazlari`, `kart_hareketleri` | İtirazlar, kampüs kart hareketleri | – |
 
-Geçmiş iki dönemin (2025-2026 Güz ve Bahar) tüm notları girilmiştir. İçinde bulunulan 2026-2027 Güz döneminde ara sınavlar ilan edilmiş, kısa sınavların bir kısmı ilan edilmiş, finaller ise henüz yapılmamıştır.
+Öğrenciler ilk dönemlerinde olduğu için henüz tamamlanmış dersleri ve GNO'ları yoktur. 2026-2027 Güz döneminde ara sınavlar ilan edilmiş, kısa sınavların bir kısmı ilan edilmiş, finaller ise Ocak 2027'de yapılacaktır.
+
+Önceki veriler (2. sınıf, 2025 girişli 50 öğrenci) API'ye kapalı `yedek_2025_giris` şemasında yedek olarak durur.
 
 ### API (RPC fonksiyonları)
 Hepsi giriş yapmış öğrencinin **yalnızca kendi verisini** döndürür:
