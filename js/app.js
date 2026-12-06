@@ -548,13 +548,23 @@
       <div class="panel-baslik"><h3><span class="ikon-kutu"><i class="fa-solid fa-utensils"></i></span>
         ${bugun ? 'Bugün Yemekhanede' : m ? `${GUNLER[new Date(m.tarih + 'T12:00').getDay() - 1] || ''} Menüsü` : 'Yemek Menüsü'}</h3>
         <button class="link-btn" data-islem="yemek">Haftalık →</button></div>
-      ${m ? `<div class="mini-menu">
-        <div><i class="fa-solid fa-mug-hot"></i> ${esc(m.corba)}</div>
-        <div><i class="fa-solid fa-drumstick-bite"></i> ${esc(m.ana_yemek)}</div>
-        <div><i class="fa-solid fa-bowl-rice"></i> ${esc(m.yardimci)}</div>
-        <div><i class="fa-solid fa-ice-cream"></i> ${esc(m.tatli)}</div>
-        <div class="soluk"><i class="fa-solid fa-fire"></i> ${m.kalori} kcal · ${fmtTarih(m.tarih + 'T12:00', { saat: false })}</div></div>`
+      ${m ? `<div class="mini-menu kademeli">
+        ${(m.yemekler || []).map((y, i) => `<div><i class="fa-solid ${yemekIkon(y.ad, i)}"></i> <span>${esc(y.ad)}</span><small class="kcal">${y.kcal}</small></div>`).join('')}
+        <div class="mm-alt"><span><i class="fa-solid fa-fire"></i> ${m.kalori} kcal</span><span class="ucret">${fmtPara(m.ucret)}</span><span>${fmtTarih(m.tarih + 'T12:00', { saat: false })}</span></div></div>`
         : '<p class="bos">Menü bulunamadı.</p>'}`;
+    animasyonlar(el);
+  }
+
+  // Yemek adına göre ikon (ilk kalem her zaman çorba, ikincisi ana yemek)
+  function yemekIkon(ad, i) {
+    const a = ad.toLocaleLowerCase('tr-TR');
+    if (i === 0 || a.includes('çorba')) return 'fa-mug-hot';
+    if (/pilav|makarna|erişte|börek|spagetti/.test(a)) return 'fa-bowl-rice';
+    if (/tatlı|kemalpaşa|supangle|keşkül|sütlaç|komposto/.test(a)) return 'fa-ice-cream';
+    if (/meyve/.test(a)) return 'fa-apple-whole';
+    if (/^ayran|^yoğurt|cacık/.test(a)) return 'fa-glass-water';
+    if (/salata|piyaz|kısır|turşu|haydari|tarator|borani|sultan|söğüş/.test(a)) return 'fa-leaf';
+    return i === 1 ? 'fa-drumstick-bite' : 'fa-carrot';
   }
 
   // Kampüs kart bakiyesi: bakiyeler tablosundan okunur (RLS: öğrenci yalnızca kendi satırını görür)
@@ -1198,10 +1208,15 @@
             const m = data.find((x) => x.tarih === isoGun(t));
             return `<div class="menu-gun ${isoGun(t) === isoGun(bugun) ? 'bugun' : ''}">
               <h5>${GUNLER[i]} <span class="soluk">${pad(t.getDate())}.${pad(t.getMonth() + 1)}</span></h5>
-              ${m ? `<span>🍲 ${esc(m.corba)}</span><span>🍽️ ${esc(m.ana_yemek)}</span><span>🍚 ${esc(m.yardimci)}</span><span>🍮 ${esc(m.tatli)}</span><span class="kal">${m.kalori} kcal</span>`
+              ${m ? `${(m.yemekler || []).map((y, j) => `<span class="mg-yemek"><i class="fa-solid ${yemekIkon(y.ad, j)}"></i>${esc(y.ad)}<small>${y.kcal}</small></span>`).join('')}
+                <span class="kal"><i class="fa-solid fa-fire"></i> ${m.kalori} kcal · ${fmtPara(m.ucret)}</span>`
                 : '<span class="soluk">Menü yok</span>'}</div>`;
           }).join('')}</div>
-          <p class="soluk" style="font-size:13px;margin-bottom:0">Öğle yemeği: 11:30–14:00 · Merkez Yemekhane · Öğrenci fiyatı 40 TL</p>`;
+          <div class="menu-not">
+            <span><i class="fa-regular fa-clock"></i> I. öğretim (öğle) <b>11:30–14:00</b> · II. öğretim (akşam) <b>16:00–17:30</b></span>
+            <span><i class="fa-solid fa-ticket"></i> Öğrenci öğün ücreti <b>${fmtPara(data[0]?.ucret ?? 55)}</b> · kampüs kartından düşülür</span>
+            <span class="soluk"><i class="fa-solid fa-triangle-exclamation"></i> Yemekler alerjiye neden olan (gluten, laktoz vb.) maddeleri içerebilir. Kalori değerleri yaklaşıktır.</span>
+          </div>`;
         animasyonlar(g);
         $('#m-geri').onclick = () => { S.menuHaftaKaydir--; ciz(); };
         $('#m-ileri').onclick = () => { S.menuHaftaKaydir++; ciz(); };

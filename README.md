@@ -134,7 +134,8 @@ Proje: **banu-ubys** (`https://xuksvjqcnofgbmvqtfrr.supabase.co`). Migration'lar
 | `mesajlar` | Danışman sohbeti | – |
 | `bakiyeler` | Her öğrencinin güncel kampüs kart bakiyesi | 50 |
 | `kart_hareketleri` | Kart hareket geçmişi (tutar, açıklama, işlem sonrası kalan bakiye) | – |
-| `duyurular`, `yemek_menusu` | Duyurular, Aralık menüsü | – |
+| `yemek_menusu` | BANÜ'nün gerçek Aralık 2026 menüsü: günde 6 kalem ve kalorileri (`yemekler` jsonb), toplam kalori, öğün ücreti (55 ₺) | 23 |
+| `duyurular` | Duyurular | 8 |
 
 Kullanıcının rolü Supabase Auth'ta `app_metadata.rol` alanında tutulur (`ogrenci` / `hoca`). Bu alanı kullanıcı kendisi değiştiremez.
 
