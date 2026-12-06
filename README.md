@@ -132,7 +132,9 @@ Proje: **banu-ubys** (`https://xuksvjqcnofgbmvqtfrr.supabase.co`). Migration'lar
 | `notlar` | Sınav notları (GM = girmedi) | 520 |
 | `not_itirazlari` | İtirazlar; öğretim üyesinin yanıtı ve sonuç tarihi | – |
 | `mesajlar` | Danışman sohbeti | – |
-| `duyurular`, `yemek_menusu`, `kart_hareketleri` | Duyurular, Aralık menüsü, kampüs kart hareketleri | – |
+| `bakiyeler` | Her öğrencinin güncel kampüs kart bakiyesi | 50 |
+| `kart_hareketleri` | Kart hareket geçmişi (tutar, açıklama, işlem sonrası kalan bakiye) | – |
+| `duyurular`, `yemek_menusu` | Duyurular, Aralık menüsü | – |
 
 Kullanıcının rolü Supabase Auth'ta `app_metadata.rol` alanında tutulur (`ogrenci` / `hoca`). Bu alanı kullanıcı kendisi değiştiremez.
 
@@ -145,7 +147,6 @@ Kullanıcının rolü Supabase Auth'ta `app_metadata.rol` alanında tutulur (`og
 - `transkriptim()`: ders ders ortalama, harf ve katsayı
 - `benim_siralamam()`: GNO, kazanılan AKTS, bölüm sıralaması
 - `ders_istatistikleri()`: sınıf ortalaması, en düşük / en yüksek not, yüzdelik dilim, 10'luk dağılım
-- `kart_bakiyem()`, `kart_yukle(p_tutar)`: kampüs kart işlemleri
 - `iletisim_guncelle(p_telefon, p_sehir)`
 
 Öğretim üyesi için:
@@ -154,7 +155,24 @@ Kullanıcının rolü Supabase Auth'ta `app_metadata.rol` alanında tutulur (`og
 
 Tablolara ayrıca `supabase-js` ile doğrudan REST üzerinden erişilir (ör. `from('kayitlar').select('..., ders:dersler(..., sinavlar(*)), notlar(*)')`).
 
-Realtime: `mesajlar`, `notlar` ve `not_itirazlari` tablolarındaki değişiklikler ekranlara canlı yansır.
+### Kampüs kart bakiyesi
+
+Herkesin bakiyesini görmek için Supabase panelinde **Table Editor → `bakiye_tablosu`** görünümünü aç: öğrenci no, ad soyad, bölüm, bakiye, son işlem. (Ham veriler `bakiyeler` tablosundadır.)
+
+Bakiye değiştirmek için **SQL Editor**'de:
+
+```sql
+select bakiye_yukselt(250, '202601001');                       -- 250 ₺ yükle
+select bakiye_eksilt(40, '202601001', 'Yemekhane - Öğle yemeği'); -- 40 ₺ düş (açıklama isteğe bağlı)
+```
+
+- İki fonksiyon da yeni bakiyeyi döndürür ve işlemi `kart_hareketleri` tablosuna kaydeder.
+- Yetersiz bakiyede `bakiye_eksilt` hata verir; bakiye hiçbir zaman eksiye düşmez.
+- `bakiyeler` tablosunda bakiyeyi elle düzenlersen fark otomatik olarak "Yönetici düzeltmesi" diye geçmişe yazılır.
+- Öğrenci uygulamadan yalnızca kendi kartına 10–1000 ₺ yükleyebilir (`bakiye_yukselt(p_tutar)`), başkasının bakiyesini göremez ve değiştiremez.
+- Bakiye değişince öğrencinin ekranı canlı güncellenir.
+
+Realtime: `bakiyeler`, `mesajlar`, `notlar` ve `not_itirazlari` tablolarındaki değişiklikler ekranlara canlı yansır.
 
 ### Güvenlik
 - Tüm tablolarda **RLS (Row Level Security)** açıktır.

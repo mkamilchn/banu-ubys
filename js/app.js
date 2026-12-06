@@ -557,17 +557,73 @@
         : '<p class="bos">Menü bulunamadı.</p>'}`;
   }
 
+  // Kampüs kart bakiyesi: bakiyeler tablosundan okunur (RLS: öğrenci yalnızca kendi satırını görür)
+  async function bakiyeGetir() {
+    const { data, error } = await sb.from('bakiyeler').select('bakiye').maybeSingle();
+    if (error) throw error;
+    return data ? Number(data.bakiye) : 0;
+  }
+
+  // Bakiye 0'dan (ya da önceki değerden) sayarak gelir
+  function bakiyeSay(el, hedef, onceki = 0) {
+    if (!el) return;
+    if (AZ_HAREKET.matches || onceki === hedef) { el.textContent = fmtPara(hedef); return; }
+    const bas = performance.now(), sure = 800;
+    const adim = (t) => {
+      const p = Math.min(1, (t - bas) / sure);
+      el.textContent = fmtPara(onceki + (hedef - onceki) * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(adim);
+    };
+    requestAnimationFrame(adim);
+  }
+
+  const kampusKartHtml = (etiket) => `
+    <div class="kampus-kart">
+      <div class="kk-ust"><small>${etiket}</small><span class="kk-cip" aria-hidden="true"></span></div>
+      <div class="bakiye-buyuk" data-bakiye>—</div>
+      <div class="kk-alt"><span>${esc(S.ogr.ad)} ${esc(trUp(S.ogr.soyad))}<br><span class="kk-no">${esc(S.ogr.ogrenci_no.replace(/(\d{4})(\d{2})(\d{3})/, '$1 $2 $3'))}</span></span><i class="fa-solid fa-anchor fa-2x" style="opacity:.6"></i></div>
+    </div>`;
+
   async function kartMini() {
     const el = $('#mini-kart');
-    const { data } = await sb.rpc('kart_bakiyem');
-    if (!el.isConnected) return;
+    let b = null;
+    try { b = await bakiyeGetir(); } catch { /* sessizce geç */ }
+    if (!el?.isConnected) return;
     el.innerHTML = `
       <div class="panel-baslik"><h3><span class="ikon-kutu"><i class="fa-regular fa-credit-card"></i></span> Kampüs Kart</h3>
         <button class="link-btn" data-islem="kart">Yükle →</button></div>
-      <div class="kampus-kart">
-        <small>Bakiye</small><div class="bakiye-buyuk">${data == null ? '—' : fmtPara(data)}</div>
-        <div class="kk-alt"><span>${esc(S.ogr.ad)} ${esc(trUp(S.ogr.soyad))}<br>${esc(S.ogr.ogrenci_no)}</span><i class="fa-solid fa-anchor fa-2x" style="opacity:.6"></i></div>
-      </div>`;
+      ${kampusKartHtml('Bakiye')}`;
+    S.bakiye = b;
+    if (b != null) bakiyeSay($('[data-bakiye]', el), b); else $('[data-bakiye]', el).textContent = '—';
+  }
+
+  // Bakiye başka yerden değişince (yönetici, başka sekme) Realtime ile gelir
+  function bakiyeDegisti(p) {
+    const yeni = Number(p.new.bakiye), eski = S.bakiye;
+    if (eski === yeni) return;
+    S.bakiye = yeni;
+    $$('[data-bakiye]').forEach((el) => {
+      bakiyeSay(el, yeni, eski ?? 0);
+      const kart = el.closest('.kampus-kart');
+      kart?.classList.remove('parla'); void kart?.offsetWidth; kart?.classList.add('parla');
+    });
+    if (eski != null) {
+      const fark = yeni - eski;
+      toast(`Kart bakiyen ${fark > 0 ? 'arttı' : 'azaldı'}: ${fark > 0 ? '+' : ''}${fmtPara(fark)} · Yeni bakiye ${fmtPara(yeni)}`);
+    }
+    if (document.querySelector('#kart-hareketler')) kartHareketleriCiz();
+  }
+
+  async function kartHareketleriCiz() {
+    const kap = $('#kart-hareketler');
+    if (!kap) return;
+    const { data, error } = await sb.from('kart_hareketleri').select('*').order('id', { ascending: false }).limit(8);
+    if (error) return toast(supabaseHata(error), 'hata');
+    if (!kap.isConnected) return;
+    kap.innerHTML = data.map((x) => `<div class="hareket"><span><i class="fa-solid ${x.tutar > 0 ? 'fa-arrow-down-long art' : x.aciklama.startsWith('Yemek') ? 'fa-utensils' : x.aciklama.startsWith('Kafe') ? 'fa-mug-hot' : 'fa-arrow-up-long'}"></i>
+        <span>${esc(x.aciklama)}<br><small class="soluk">${fmtTarih(x.tarih)}${x.kalan != null ? ` · kalan ${fmtPara(x.kalan)}` : ''}</small></span></span>
+      <span class="${x.tutar > 0 ? 'art' : 'eks'}">${x.tutar > 0 ? '+' : ''}${fmtPara(x.tutar)}</span></div>`).join('') || '<p class="soluk">Hareket yok.</p>';
+    kap.classList.add('kademeli'); animasyonlar(kap);
   }
 
   /* ---------------- SINAV ANALİZİ ---------------- */
@@ -988,6 +1044,7 @@
       // Öğretim üyesi not girince / değiştirince öğrenci ekranı kendiliğinden yenilenir
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notlar' }, notlarDegisti)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notlar' }, notlarDegisti)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bakiyeler', filter: `ogrenci_id=eq.${S.ogr.id}` }, bakiyeDegisti)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'not_itirazlari', filter: `ogrenci_id=eq.${S.ogr.id}` }, (p) => {
         if (['Kabul', 'Ret'].includes(p.new.durum)) toast(`Not itirazın sonuçlandı: ${p.new.durum === 'Kabul' ? 'kabul edildi' : 'reddedildi'}.`);
         notlarDegisti();
@@ -1155,35 +1212,32 @@
 
     async kart() {
       const g = modalAc('Kart Para Yükleme', 'fa-regular fa-credit-card', '<div class="skeleton" style="height:220px"></div>');
-      let secili = 100;
-      const ciz = async () => {
-        const [b, h] = await Promise.all([
-          sb.rpc('kart_bakiyem'),
-          sb.from('kart_hareketleri').select('*').order('tarih', { ascending: false }).limit(8),
-        ]);
-        if (b.error || h.error) return toast(supabaseHata(b.error || h.error), 'hata');
-        if (!g.isConnected) return;
-        g.innerHTML = `
-          <div class="kampus-kart"><small>Güncel bakiye</small><div class="bakiye-buyuk">${fmtPara(b.data)}</div>
-            <div class="kk-alt"><span>${esc(S.ogr.ad)} ${esc(trUp(S.ogr.soyad))} · ${esc(S.ogr.ogrenci_no)}</span><i class="fa-solid fa-anchor fa-2x" style="opacity:.6"></i></div></div>
-          <div class="tutar-sec">${[50, 100, 200, 500].map((t) => `<button data-tutar="${t}" class="${t === secili ? 'secili' : ''}">${t} ₺</button>`).join('')}</div>
-          <button class="btn birincil genis" id="yukle"><i class="fa-solid fa-plus"></i> ${secili} ₺ Yükle</button>
-          <p class="soluk" style="font-size:12px;text-align:center">Demo: gerçek ödeme alınmaz, yalnızca veritabanına hareket eklenir.</p>
-          <h4 style="margin:16px 0 0">Son hareketler</h4>
-          <div class="hareketler">${h.data.map((x) => `<div class="hareket"><span>${esc(x.aciklama)}<br><small class="soluk">${fmtTarih(x.tarih)}</small></span>
-            <span class="${x.tutar > 0 ? 'art' : 'eks'}">${x.tutar > 0 ? '+' : ''}${fmtPara(x.tutar)}</span></div>`).join('') || '<p class="soluk">Hareket yok.</p>'}</div>`;
-        $$('[data-tutar]', g).forEach((bt) => bt.onclick = () => { secili = +bt.dataset.tutar; ciz(); });
-        $('#yukle', g).onclick = async (e) => {
-          const btn = e.currentTarget;
-          btn.disabled = true; btn.classList.add('yukleniyor-btn');
-          const { error } = await sb.rpc('kart_yukle', { p_tutar: secili });
-          if (error) { btn.disabled = false; btn.classList.remove('yukleniyor-btn'); return toast(supabaseHata(error), 'hata'); }
-          toast(`${secili} ₺ kartına yüklendi.`);
-          ciz();
-          if ($('#mini-kart')) kartMini();
-        };
+      let secili = 100, b;
+      try { b = await bakiyeGetir(); } catch (err) { return toast(supabaseHata(err), 'hata'); }
+      if (!g.isConnected) return;
+      S.bakiye = b;
+      g.innerHTML = `
+        ${kampusKartHtml('Güncel bakiye')}
+        <div class="tutar-sec">${[50, 100, 200, 500].map((t) => `<button type="button" data-tutar="${t}" class="${t === secili ? 'secili' : ''}">${t} ₺</button>`).join('')}</div>
+        <button class="btn birincil genis" id="yukle"><i class="fa-solid fa-plus"></i> <span>${secili} ₺ Yükle</span></button>
+        <p class="soluk" style="font-size:12px;text-align:center">Demo: gerçek ödeme alınmaz, yalnızca veritabanında bakiye artar.</p>
+        <h4 style="margin:16px 0 0">Son hareketler</h4>
+        <div class="hareketler" id="kart-hareketler"><div class="skeleton" style="height:120px"></div></div>`;
+      bakiyeSay($('[data-bakiye]', g), b);
+      kartHareketleriCiz();
+      $$('[data-tutar]', g).forEach((bt) => bt.onclick = () => {
+        secili = +bt.dataset.tutar;
+        $$('[data-tutar]', g).forEach((x) => x.classList.toggle('secili', x === bt));
+        $('#yukle span', g).textContent = `${secili} ₺ Yükle`;
+      });
+      $('#yukle', g).onclick = async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true; btn.classList.add('yukleniyor-btn');
+        const { data, error } = await sb.rpc('bakiye_yukselt', { p_tutar: secili });
+        btn.disabled = false; btn.classList.remove('yukleniyor-btn');
+        if (error) return toast(supabaseHata(error), 'hata');
+        bakiyeDegisti({ new: { bakiye: data } }); // Realtime gelmeden ekranı hemen güncelle
       };
-      ciz();
     },
 
     kutuphane() {

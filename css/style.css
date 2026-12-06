@@ -299,6 +299,21 @@ table.not-tablo { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .kampus-kart::after { content: ''; position: absolute; right: -40px; bottom: -60px; width: 180px; height: 180px; border-radius: 50%; background: rgba(255,255,255,.12); }
 .kampus-kart small { opacity: .85; }
 .kampus-kart .kk-alt { display: flex; justify-content: space-between; align-items: end; margin-top: 18px; font-size: 13px; opacity: .9; }
+.kampus-kart { box-shadow: 0 14px 30px -14px rgba(8, 89, 160, .7); isolation: isolate; }
+.kampus-kart::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.28) 45%, transparent 60%); background-size: 250% 100%; background-position: 120% 0;
+  animation: kart-isilti 4.5s ease-in-out 1s infinite; }
+@keyframes kart-isilti { 0%, 55% { background-position: 120% 0; } 100% { background-position: -80% 0; } }
+.kampus-kart .kk-ust { display: flex; justify-content: space-between; align-items: center; }
+.kk-cip { width: 34px; height: 25px; border-radius: 6px; background: linear-gradient(135deg, #fde68a, #d4a017 60%, #fbbf24); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); position: relative; }
+.kk-cip::after { content: ''; position: absolute; inset: 6px 9px; border: 1px solid rgba(0,0,0,.25); border-radius: 3px; }
+.kampus-kart .bakiye-buyuk { margin-top: 8px; font-variant-numeric: tabular-nums; }
+.kk-no { letter-spacing: 2px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+.kampus-kart.parla { animation: kart-parla .9s ease; }
+@keyframes kart-parla { 0% { transform: scale(1); } 30% { transform: scale(1.035); box-shadow: 0 0 0 6px rgba(34, 211, 238, .35), 0 14px 30px -14px rgba(8, 89, 160, .7); } 100% { transform: scale(1); } }
+.hareket > span:first-child { display: flex; gap: 10px; align-items: flex-start; }
+.hareket > span:first-child > i { width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center; background: var(--yumusak); color: var(--soluk); font-size: 13px; }
+.hareket > span:first-child > i.art { background: color-mix(in srgb, var(--yesil) 14%, transparent); color: var(--yesil); }
 
 /* istatistik / histogram */
 .histogram { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; align-items: end; height: 120px; padding-top: 10px; }
