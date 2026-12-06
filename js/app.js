@@ -77,15 +77,10 @@
   }
 
   /* ---------------- tema ---------------- */
-  function temaDegistir() {
-    const koyu = document.documentElement.classList.toggle('koyu');
-    localStorage.setItem('ubys-tema', koyu ? 'koyu' : 'acik');
-    temaIkonu();
-  }
-  function temaIkonu() {
-    const koyu = document.documentElement.classList.contains('koyu');
-    $('#tema-btn').innerHTML = `<i class="fa-solid ${koyu ? 'fa-sun' : 'fa-moon'}"></i>`;
-  }
+  // Koyu (gece) tema kapatıldı: site her zaman açık temada görünür.
+  document.documentElement.classList.remove('koyu');
+  localStorage.removeItem('ubys-tema');
+  function temaIkonu() {}
 
   /* =========================================================
      GİRİŞ / ÇIKIŞ
@@ -1022,7 +1017,6 @@
       modalAc('Klavye Kısayolları', 'fa-regular fa-keyboard', `
         <ul class="bilgi-liste">
           <li><kbd>1</kbd>–<kbd>8</kbd><div>Sekmeler arasında geçiş</div></li>
-          <li><kbd>D</kbd><div>Açık / koyu tema</div></li>
           <li><kbd>M</kbd><div>Yemek menüsü</div></li>
           <li><kbd>?</kbd><div>Bu pencere</div></li>
           <li><kbd>Esc</kbd><div>Pencereyi kapat</div></li>
@@ -1054,8 +1048,6 @@
     $('#daha-btn').classList.toggle('acik', !d.hidden);
     $('#daha-btn span').textContent = d.hidden ? 'Daha Fazla' : 'Daha Az';
   });
-  $('#tema-btn').addEventListener('click', temaDegistir);
-  $('#tema-giris').addEventListener('click', temaDegistir);
   $('#cikis-btn').addEventListener('click', cikisYap);
   $('#ust-sohbet').addEventListener('click', () => sekmeAc('sohbet'));
 
@@ -1064,7 +1056,6 @@
     if ($('#uygulama').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
     if (/^[1-8]$/.test(e.key)) sekmeAc(SEKMELER[+e.key - 1]);
-    else if (e.key.toLowerCase() === 'd') temaDegistir();
     else if (e.key.toLowerCase() === 'm') ISLEMLER.yemek();
     else if (e.key === '?') ISLEMLER.kisayollar();
   });

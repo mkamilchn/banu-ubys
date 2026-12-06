@@ -45,7 +45,6 @@ Bir öğrenci "Parola Değiştir" ekranından şifresini değiştirirse, o hesap
 - Bandırma için **canlı hava durumu** (Open-Meteo, 15 dakikada bir yenilenir). Kampüs görseli havaya göre değişir: karda gökyüzü griler, yer beyazlar ve kar yağar; yağmurda renkler solar ve yağmur yağar; siste kampüs puslanır. Akşam olunca görsel kararmaz, sadece hava rozetindeki ikon aya döner.
 - Hava rozetine tıklayınca **önizleme** modları sırayla gelir (canlı → kar → yağmur → açık); sunumda kar efektini göstermek için kar yağmasını beklemene gerek yok.
 - Üniversitenin logosu `img/banu-logo.png` dosyasından yüklenir. Dosya yoksa yerine basit bir SVG amblem çizilir.
-- Açık / koyu tema, mobil uyum, yazdırma (PDF) desteği.
 
 **Öğrenci işlemleri**
 | Ekran | Açıklama |
@@ -114,7 +113,6 @@ Yeni dönem ağırlıkları: Ara Sınav %30, Kısa Sınav %20, Final %50 (geçmi
 ## Dosyalar
 ```
 index.html        giriş ekranı + panel iskeleti
-css/style.css     tüm stiller (açık/koyu tema, mobil, yazdırma)
 js/config.js      Supabase adresi ve publishable anahtar
 js/art.js         Kampüs çizimi (SVG) ve logo yükleyici
 img/banu-logo.png Üniversite logosu (isteğe bağlı)
