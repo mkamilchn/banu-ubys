@@ -32,6 +32,9 @@ body {
   transition: background .3s, color .3s;
 }
 [hidden] { display: none !important; }
+/* Sayfanın sağındaki kaydırma çubuğu gizlenir; sayfa fare tekerleği / dokunmayla kaymaya devam eder */
+html { scrollbar-width: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; }
 button { font: inherit; color: inherit; cursor: pointer; }
 input, select, textarea { font: inherit; color: inherit; }
 .soluk { color: var(--soluk); }
