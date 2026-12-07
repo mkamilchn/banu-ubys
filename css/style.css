@@ -1081,3 +1081,15 @@ body { -webkit-tap-highlight-color: transparent; }
 .sifirla-not { font-size: 13px; line-height: 1.55; }
 .basari { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; margin-bottom: 12px; overflow-wrap: anywhere; }
 .basari i { color: #059669; margin-right: 4px; }
+.sifirla-yontemler { display: grid; gap: 10px; }
+.sifirla-yontem { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 14px; border: 1px solid var(--cizgi); border-radius: 14px; background: var(--kart, #fff); cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.sifirla-yontem:hover:not(:disabled), .sifirla-yontem:focus-visible { border-color: var(--birincil); box-shadow: 0 0 0 3px color-mix(in srgb, var(--birincil) 15%, transparent); transform: translateY(-1px); outline: 0; }
+.sifirla-yontem b { display: block; font-size: 15px; }
+.sifirla-yontem small { display: block; color: var(--soluk); font-size: 12.5px; line-height: 1.45; margin-top: 2px; }
+.sifirla-yontem .ok { color: var(--soluk); font-size: 13px; }
+.sifirla-yontem:disabled { opacity: .55; cursor: not-allowed; }
+.sifirla-geri { font-size: 13px; margin-bottom: 10px; }
+.sifirla-geri i { margin-right: 4px; }
+.sifirla-tekrar { display: block; margin: 12px auto 0; font-size: 13px; }
+.sifirla-tekrar:disabled { color: var(--soluk); cursor: default; }
+.kod-girdi { letter-spacing: .5em; font-size: 20px !important; font-weight: 700; }

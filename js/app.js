@@ -259,37 +259,151 @@
     if (e && !e.includes('@')) e += m.uzanti;
     return e;
   }
+  // Şifremi unuttum: önce yöntem sorulur (e-posta bağlantısı ya da SMS kodu)
   $('#sifremi-unuttum').addEventListener('click', () => {
-    const m = GIRIS[girisRol];
-    const g = modalAc('Şifremi Unuttum', 'fa-solid fa-key', `
-      <form id="f-unuttum" novalidate>
-        <p class="soluk sifirla-not">${girisRol === 'hoca' ? 'Kurumsal e-posta adresinizi' : 'Öğrenci e-postanı ya da numaranı'} yaz; kayıtlıysa şifre yenileme bağlantısı gönderilir.</p>
-        <label class="alan"><span>${esc(m.etiket)}</span><div class="girdi"><i class="fa-regular fa-envelope"></i>
-          <input name="eposta" type="text" autocomplete="username" placeholder="${esc(m.yer)}" value="${esc($('#g-eposta').value.trim())}" required></div></label>
-        <div class="hata" id="unuttum-hata" hidden></div>
-        <div class="basari" id="unuttum-tamam" hidden></div>
-        <button class="btn birincil genis"><i class="fa-solid fa-paper-plane"></i> Bağlantı Gönder</button>
-      </form>`);
-    const f = $('#f-unuttum', g);
-    setTimeout(() => f.eposta.focus(), 50);
-    f.onsubmit = async (e) => {
-      e.preventDefault();
-      const h = $('#unuttum-hata', g), ok = $('#unuttum-tamam', g);
-      h.hidden = true; ok.hidden = true;
-      const eposta = epostaDuzenle(f.eposta.value);
-      if (!eposta) { h.textContent = 'E-posta adresini yaz.'; h.hidden = false; return; }
-      if (!eposta.endsWith(m.uzanti) || !/^[^@\s]+@[^@\s]+$/.test(eposta)) { h.textContent = `Lütfen ${m.uzanti} uzantılı bir adres yaz.`; h.hidden = false; return; }
-      const btn = $('button', f); btn.disabled = true;
-      const { error } = await sb.auth.resetPasswordForEmail(eposta, { redirectTo: `${location.origin}${location.pathname}?${SIFRE_YENILE}=1` });
-      btn.disabled = false;
-      if (error && /rate|too many|429|seconds/i.test(error.message + error.status)) {
-        h.textContent = 'Çok sık deneme yapıldı. Lütfen birkaç dakika sonra tekrar dene.'; h.hidden = false; return;
-      }
-      // Hesabın var olup olmadığı belli edilmez (kullanıcı adı taraması engellenir)
-      ok.innerHTML = `<i class="fa-solid fa-circle-check"></i> <b>${esc(eposta)}</b> sistemde kayıtlıysa şifre yenileme bağlantısı gönderildi. Gelen kutunu (ve gereksiz klasörünü) kontrol et.`;
-      ok.hidden = false;
-      btn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Tekrar Gönder';
-    };
+    const g = modalAc('Şifremi Unuttum', 'fa-solid fa-key', '');
+    const hocaMi = girisRol === 'hoca';
+    let zamanlayici = null;
+    g.closest('.modal-arka')._kapaninca = () => clearInterval(zamanlayici);
+    const geriBtn = '<button type="button" class="link-btn sifirla-geri" data-sifirla-geri><i class="fa-solid fa-arrow-left"></i> Yöntemi değiştir</button>';
+    const mesaj = (id, html, tur = 'hata') => { const el = $('#' + id, g); el.className = tur; el.innerHTML = html; el.hidden = !html; };
+
+    function yontemSec() {
+      clearInterval(zamanlayici);
+      g.innerHTML = `
+        <p class="soluk sifirla-not">Şifre yenileme bilgisini nereye gönderelim?</p>
+        <div class="sifirla-yontemler" role="group" aria-label="Şifre yenileme yöntemi">
+          <button type="button" class="sifirla-yontem" data-yontem="eposta">
+            <span class="ikon-kutu"><i class="fa-regular fa-envelope"></i></span>
+            <span><b>E-posta ile</b><small>${hocaMi ? 'Kurumsal e-postanıza' : 'Öğrenci e-postana'} şifre yenileme bağlantısı gelir.</small></span>
+            <i class="fa-solid fa-chevron-right ok"></i></button>
+          <button type="button" class="sifirla-yontem" data-yontem="sms" ${hocaMi ? 'disabled' : ''}>
+            <span class="ikon-kutu"><i class="fa-solid fa-mobile-screen-button"></i></span>
+            <span><b>SMS ile</b><small>${hocaMi ? 'Öğretim üyesi hesaplarında kayıtlı cep telefonu bulunmuyor.' : 'Kayıtlı cep telefonuna 6 haneli doğrulama kodu gelir.'}</small></span>
+            <i class="fa-solid fa-chevron-right ok"></i></button>
+        </div>`;
+      $$('[data-yontem]', g).forEach((b) => b.addEventListener('click', () => (b.dataset.yontem === 'sms' ? smsAdim() : epostaAdim())));
+      setTimeout(() => $('[data-yontem]', g)?.focus(), 50);
+    }
+
+    function epostaAdim() {
+      const m = GIRIS[girisRol];
+      g.innerHTML = `
+        <form id="f-unuttum" novalidate>
+          ${geriBtn}
+          <p class="soluk sifirla-not">${hocaMi ? 'Kurumsal e-posta adresinizi' : 'Öğrenci e-postanı ya da numaranı'} yaz; kayıtlıysa şifre yenileme bağlantısı gönderilir.</p>
+          <label class="alan"><span>${esc(m.etiket)}</span><div class="girdi"><i class="fa-regular fa-envelope"></i>
+            <input name="eposta" type="text" autocomplete="username" placeholder="${esc(m.yer)}" value="${esc($('#g-eposta').value.trim())}" required></div></label>
+          <div id="unuttum-mesaj" hidden></div>
+          <button class="btn birincil genis" type="submit"><i class="fa-solid fa-paper-plane"></i> Bağlantı Gönder</button>
+        </form>`;
+      const f = $('#f-unuttum', g);
+      $('[data-sifirla-geri]', g).onclick = yontemSec;
+      setTimeout(() => f.eposta.focus(), 50);
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        mesaj('unuttum-mesaj', '');
+        const eposta = epostaDuzenle(f.eposta.value);
+        if (!eposta) return mesaj('unuttum-mesaj', 'E-posta adresini yaz.');
+        if (!eposta.endsWith(m.uzanti) || !/^[^@\s]+@[^@\s]+$/.test(eposta)) return mesaj('unuttum-mesaj', `Lütfen ${m.uzanti} uzantılı bir adres yaz.`);
+        const btn = $('button[type=submit]', f); btn.disabled = true;
+        const { error } = await sb.auth.resetPasswordForEmail(eposta, { redirectTo: `${location.origin}${location.pathname}?${SIFRE_YENILE}=1` });
+        btn.disabled = false;
+        if (error && /rate|too many|429|seconds/i.test(error.message + error.status)) return mesaj('unuttum-mesaj', 'Çok sık deneme yapıldı. Lütfen birkaç dakika sonra tekrar dene.');
+        // Hesabın var olup olmadığı belli edilmez (kullanıcı adı taraması engellenir)
+        mesaj('unuttum-mesaj', `<i class="fa-solid fa-circle-check"></i> <b>${esc(eposta)}</b> sistemde kayıtlıysa şifre yenileme bağlantısı gönderildi. Gelen kutunu (ve gereksiz klasörünü) kontrol et.`, 'basari');
+        btn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Tekrar Gönder';
+      };
+    }
+
+    // "0548 011 18 31" → "+905480111831"
+    const telDuzenle = (ham) => { const r = ham.replace(/\D/g, '').replace(/^(90)?0?/, ''); return /^5\d{9}$/.test(r) ? '+90' + r : null; };
+    const telMaske = (t) => `0${t.slice(3, 6)} *** ** ${t.slice(-4, -2)} ${t.slice(-2)}`;
+
+    async function smsGonder(tel) {
+      const { error } = await sb.auth.signInWithOtp({ phone: tel, options: { shouldCreateUser: false } });
+      if (!error) return null;
+      const m = `${error.message} ${error.code || ''} ${error.status || ''}`;
+      if (/rate|too many|429|seconds/i.test(m)) return 'Çok sık kod istendi. Lütfen biraz bekleyip tekrar dene.';
+      if (/provider|sms_send|twilio|unsupported|phone.*(disabled|not enabled)/i.test(m)) return 'SMS servisi şu an kullanılamıyor. Lütfen e-posta ile yenilemeyi dene.';
+      return null; // kayıtsız numara vb.: hesabın varlığı belli edilmez
+    }
+
+    function smsAdim() {
+      g.innerHTML = `
+        <form id="f-sms" novalidate>
+          ${geriBtn}
+          <p class="soluk sifirla-not">Öğrenci bilgilerinde kayıtlı cep telefonu numaranı yaz; kayıtlıysa 6 haneli doğrulama kodu gönderilir.</p>
+          <label class="alan"><span>Cep Telefonu</span><div class="girdi"><i class="fa-solid fa-mobile-screen-button"></i>
+            <input name="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="05XX XXX XX XX" maxlength="16" required></div></label>
+          <div id="sms-mesaj" hidden></div>
+          <button class="btn birincil genis" type="submit"><i class="fa-solid fa-comment-sms"></i> Kod Gönder</button>
+        </form>`;
+      const f = $('#f-sms', g);
+      $('[data-sifirla-geri]', g).onclick = yontemSec;
+      setTimeout(() => f.tel.focus(), 50);
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        mesaj('sms-mesaj', '');
+        const tel = telDuzenle(f.tel.value);
+        if (!tel) return mesaj('sms-mesaj', 'Telefon numarasını 05XX XXX XX XX biçiminde yaz.');
+        const btn = $('button[type=submit]', f); btn.disabled = true;
+        const hata = await smsGonder(tel);
+        btn.disabled = false;
+        if (hata) return mesaj('sms-mesaj', hata);
+        kodAdim(tel);
+      };
+    }
+
+    function kodAdim(tel) {
+      g.innerHTML = `
+        <form id="f-kod" novalidate>
+          ${geriBtn}
+          <p class="soluk sifirla-not"><b>${esc(telMaske(tel))}</b> numarası kayıtlıysa 6 haneli doğrulama kodu gönderildi. Kodu aşağıya yaz.</p>
+          <label class="alan"><span>Doğrulama Kodu</span><div class="girdi"><i class="fa-solid fa-shield-halved"></i>
+            <input name="kod" class="kod-girdi" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" required></div></label>
+          <div id="kod-mesaj" hidden></div>
+          <button class="btn birincil genis" type="submit"><i class="fa-solid fa-check"></i> Kodu Doğrula</button>
+          <button type="button" class="link-btn sifirla-tekrar" data-kod-tekrar disabled></button>
+        </form>`;
+      const f = $('#f-kod', g);
+      const tekrar = $('[data-kod-tekrar]', g);
+      $('[data-sifirla-geri]', g).onclick = yontemSec;
+      const sayac = () => {
+        let kalan = 60;
+        clearInterval(zamanlayici);
+        const yaz = () => { tekrar.disabled = kalan > 0; tekrar.textContent = kalan > 0 ? `Kodu tekrar gönder (${kalan} sn)` : 'Kodu tekrar gönder'; };
+        yaz();
+        zamanlayici = setInterval(() => { kalan--; yaz(); if (kalan <= 0) clearInterval(zamanlayici); }, 1000);
+      };
+      sayac();
+      tekrar.onclick = async () => {
+        tekrar.disabled = true;
+        const hata = await smsGonder(tel);
+        if (hata) { mesaj('kod-mesaj', hata); tekrar.disabled = false; return; }
+        mesaj('kod-mesaj', '<i class="fa-solid fa-circle-check"></i> Yeni kod gönderildi.', 'basari');
+        sayac();
+      };
+      f.kod.addEventListener('input', () => { f.kod.value = f.kod.value.replace(/\D/g, '').slice(0, 6); });
+      setTimeout(() => f.kod.focus(), 50);
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        mesaj('kod-mesaj', '');
+        const token = f.kod.value.trim();
+        if (!/^\d{6}$/.test(token)) return mesaj('kod-mesaj', 'Kod 6 haneli olmalı.');
+        const btn = $('button[type=submit]', f); btn.disabled = true;
+        const { data, error } = await sb.auth.verifyOtp({ phone: tel, token, type: 'sms' });
+        btn.disabled = false;
+        if (error || !data?.session) {
+          return mesaj('kod-mesaj', /rate|too many|429/i.test(error?.message || '') ? 'Çok fazla deneme yapıldı. Biraz bekle.' : 'Kod hatalı ya da süresi dolmuş.');
+        }
+        clearInterval(zamanlayici);
+        modalKapat(true);
+        yeniSifreGoster(data.session);
+      };
+    }
+
+    yontemSec();
   });
 
   // E-postadaki bağlantıyla dönülünce: yeni şifre belirlenir, ardından panel açılır
@@ -299,7 +413,7 @@
     let tamam = false;
     const g = modalAc('Yeni Şifre Belirle', 'fa-solid fa-lock', `
       <form id="f-yeni-sifre">
-        <p class="soluk sifirla-not"><b>${esc(session.user.email)}</b> hesabı için yeni şifreni belirle.</p>
+        <p class="soluk sifirla-not"><b>${esc(session.user.email || '+' + session.user.phone)}</b> hesabı için yeni şifreni belirle.</p>
         <label class="alan"><span>Yeni Şifre</span><div class="girdi"><i class="fa-solid fa-key"></i><input type="password" name="p1" minlength="8" autocomplete="new-password" required></div>
           <small class="soluk">En az 8 karakter; harf ve rakam içermeli.</small></label>
         <label class="alan"><span>Yeni Şifre (tekrar)</span><div class="girdi"><i class="fa-solid fa-key"></i><input type="password" name="p2" autocomplete="new-password" required></div></label>
