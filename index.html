@@ -2,8 +2,15 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>BANÜ Bilgi Sistemi</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BANÜ UBYS">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
   <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="Bandırma Onyedi Eylül Üniversitesi öğrenci ve öğretim üyesi bilgi sistemi (ödev projesi, Supabase)">
   <meta name="theme-color" content="#0b5ea8">
@@ -91,6 +98,7 @@
   <div id="uygulama" hidden>
     <header class="ust">
       <div class="ust-marka">
+        <button class="kare-btn menu-btn" id="menu-btn" aria-label="Menüyü aç" aria-controls="yan-menu" aria-expanded="false"><i class="fa-solid fa-bars"></i></button>
         <div class="logo" data-logo></div>
         <div>
           <strong>Bandırma Onyedi Eylül Üniversitesi</strong>
@@ -105,7 +113,13 @@
     </header>
 
     <div class="duzen">
-      <aside class="yan">
+      <div class="yan-perde" id="yan-perde" aria-hidden="true"></div>
+      <aside class="yan" id="yan-menu" aria-label="Menü">
+        <div class="yan-ust">
+          <div class="logo" data-logo></div>
+          <div class="yan-kim"><b id="yan-ad"></b><small id="yan-alt"></small></div>
+          <button class="kapat" id="yan-kapat" aria-label="Menüyü kapat"><i class="fa-solid fa-xmark"></i></button>
+        </div>
         <div class="kart yan-kart">
           <div class="yan-baslik"><span class="ikon-kutu mavi"><i class="fa-solid fa-table-cells-large"></i></span> Diğer İşlemler</div>
           <nav class="yan-liste">

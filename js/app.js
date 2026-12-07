@@ -272,6 +272,11 @@
     $('#yukleniyor').hidden = true;
     $('#uygulama').hidden = false;
     R.hero();
+    // telefondaki açılır menünün başlığı
+    const adKutu = document.createElement('div');
+    adKutu.innerHTML = $('#h-ad').innerHTML.replace(/<br\s*\/?>|<\/span>/g, ' $&');
+    $('#yan-ad').textContent = adKutu.textContent.replace(/\s+/g, ' ').trim();
+    $('#yan-alt').textContent = S.rol === 'hoca' ? 'Öğretim Üyesi' : `${S.ogr.ogrenci_no} · ${S.ogr.bolum?.ad || ''}`;
     const h = location.hash.slice(1);
     sekmeAc(R.SEKMELER.includes(h) ? h : 'ana', { zorla: true, gecmis: false });
     history.replaceState(null, '', '#' + S.sekme);
@@ -438,11 +443,17 @@
     if (!zorla && ad !== S.sekme && R.kaydedilmemis?.() && !(await R.degisiklikVarsaSor())) return false;
     S.sekme = ad;
     if (gecmis && location.hash !== '#' + ad) history.pushState(null, '', '#' + ad);
+    const nav = $('#sekmeler');
     $$('#sekmeler button').forEach((b) => {
       const aktif = b.dataset.sekme === ad;
       b.classList.toggle('aktif', aktif);
       if (aktif) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      // telefonda sekmeler yatay kayar: aktif sekme ortaya gelsin
+      if (aktif && nav.scrollWidth > nav.clientWidth) {
+        nav.scrollTo({ left: b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2, behavior: AZ_HAREKET.matches ? 'auto' : 'smooth' });
+      }
     });
+    yanMenu(false);
     const ic = $('#icerik');
     ic.style.animation = 'none'; void ic.offsetWidth; ic.style.animation = '';
     R.sayfalar[ad]();
@@ -862,6 +873,8 @@
       if (aday) siradaki = { d: aday, gunFark: i };
     }
     const devamEden = dersler.find((d) => d.gun - 1 === bugunIdx && dk(d.baslangic) <= simdiDk && dk(d.bitis) > simdiDk);
+    // hafta sonu ya da bugünün dersleri bittiyse sıradaki dersin günü açılır
+    const mobilGun = siradaki && (bugunIdx + siradaki.gunFark) % 7 < 5 ? (bugunIdx + siradaki.gunFark) % 7 : Math.min(Math.max(bugunIdx, 0), 4);
 
     $('#icerik').innerHTML = `
       <section class="kart panel">
@@ -891,7 +904,34 @@
               }).join('')}
             </div>`).join('')}
         </div></div>
+        <div class="program-mobil">
+          <div class="pg-gunler" role="tablist" aria-label="Gün seç">
+            ${GUNLER.map((g, i) => {
+              const say = dersler.filter((d) => d.gun - 1 === i).length;
+              return `<button role="tab" data-pgun="${i}" aria-selected="${i === mobilGun}" class="${i === bugunIdx ? 'bugun' : ''}">
+                <span>${['Pzt', 'Sal', 'Çar', 'Per', 'Cum'][i]}</span><small>${say ? say + ' ders' : '—'}</small></button>`;
+            }).join('')}
+          </div>
+          <div class="pg-liste" id="pg-liste"></div>
+        </div>
       </section>`;
+
+    // Telefonda haftalık tablo yerine seçilen günün dersleri liste olarak gösterilir
+    const listeCiz = (gi) => {
+      const gunDersleri = dersler.filter((d) => d.gun - 1 === gi).sort((a, b) => dk(a.baslangic) - dk(b.baslangic));
+      $('#pg-liste').innerHTML = gunDersleri.length ? gunDersleri.map((d, j) => {
+        const simdiMi = gi === bugunIdx && dk(d.baslangic) <= simdiDk && dk(d.bitis) > simdiDk;
+        const bitti = gi < bugunIdx || (gi === bugunIdx && dk(d.bitis) <= simdiDk);
+        return `<div class="pg-ders ${simdiMi ? 'simdi' : ''} ${bitti ? 'bitti' : ''}" style="--renk:${RENKLER[d.renk % RENKLER.length]};--sira:${j}">
+          <div class="pg-saat"><b>${d.baslangic.slice(0, 5)}</b><small>${d.bitis.slice(0, 5)}</small></div>
+          <div class="pg-bilgi"><b>${esc(d.kod)}${simdiMi ? ' <span class="rozet yesil">Şu an</span>' : ''}</b><span>${esc(d.ad)}</span>
+            <small><i class="fa-solid fa-location-dot"></i> ${esc(d.derslik)}</small></div>
+        </div>`;
+      }).join('') : `<p class="bos kucuk"><i class="fa-regular fa-face-smile"></i> ${GUNLER[gi]} günü dersin yok.</p>`;
+      $$('[data-pgun]').forEach((b) => b.setAttribute('aria-selected', String(+b.dataset.pgun === gi)));
+    };
+    $$('[data-pgun]').forEach((b) => b.addEventListener('click', () => listeCiz(+b.dataset.pgun)));
+    listeCiz(mobilGun);
   }
   const programSayfa = () => programCiz({ dersler: aktifKayitlar(AKTIF).map((k) => k.ders) });
 
@@ -908,7 +948,7 @@
           <h2><span class="ikon-kutu"><i class="fa-solid fa-scroll"></i></span> Transkript</h2>
           <button class="btn birincil kucuk yazdirma-gizle" id="yazdir"><i class="fa-solid fa-print"></i> Yazdır / PDF</button>
         </div>
-        <table class="tablo" style="margin-bottom:22px"><tbody>
+        <table class="tablo kisi-tablo" style="margin-bottom:22px"><tbody>
           <tr><td class="soluk">Ad Soyad</td><td><b>${esc(o.ad)} ${esc(trUp(o.soyad))}</b></td><td class="soluk">Öğrenci No</td><td><b>${esc(o.ogrenci_no)}</b></td></tr>
           <tr><td class="soluk">Fakülte</td><td>${esc(o.bolum.fakulte)}</td><td class="soluk">Bölüm</td><td>${esc(o.bolum.ad)}</td></tr>
         </tbody></table>
@@ -1318,11 +1358,11 @@
     const sekme = e.target.closest('[data-sekme]');
     if (sekme) {
       modalKapat();
-      sekmeAc(sekme.dataset.sekme).then((ok) => { if (ok) window.scrollTo({ top: $('#sekmeler').offsetTop - 90, behavior: AZ_HAREKET.matches ? 'auto' : 'smooth' }); });
+      sekmeAc(sekme.dataset.sekme).then((ok) => { if (ok) icerigeKaydir(); });
       return;
     }
     const islem = e.target.closest('[data-islem]');
-    if (islem) { (S.rol === 'hoca' && HOCA.islemler[islem.dataset.islem] || ISLEMLER[islem.dataset.islem])?.(); return; }
+    if (islem) { yanMenu(false); (S.rol === 'hoca' && HOCA.islemler[islem.dataset.islem] || ISLEMLER[islem.dataset.islem])?.(); return; }
     if (S.rol === 'hoca' && HOCA.tikla(e)) return;
     const analiz = e.target.closest('tr.tikla[data-analiz], [data-analiz-kart]');
     if (analiz) { const [k, s] = (analiz.dataset.analiz || analiz.dataset.analizKart).split(':').map(Number); analizAc(k, s); return; }
@@ -1342,6 +1382,42 @@
     }
   });
 
+  // İçeriğin başına kaydırır (telefonda üst çubuk + yapışkan sekme şeridinin altına)
+  function icerigeKaydir() {
+    const nav = $('#sekmeler');
+    const ust = $('.ust').offsetHeight;
+    const yapiskan = getComputedStyle(nav).position === 'sticky';
+    const hedef = yapiskan
+      ? $('#icerik').getBoundingClientRect().top + scrollY - ust - nav.offsetHeight - 14
+      : nav.getBoundingClientRect().top + scrollY - ust - 14;
+    if (Math.abs(scrollY - hedef) < 4) return;
+    window.scrollTo({ top: Math.max(0, hedef), behavior: AZ_HAREKET.matches ? 'auto' : 'smooth' });
+  }
+
+  // Telefonda yan menü soldan açılan çekmecedir
+  function yanMenu(ac) {
+    if (document.body.classList.contains('yan-acik') === ac) return;
+    document.body.classList.toggle('yan-acik', ac);
+    $('#menu-btn').setAttribute('aria-expanded', String(ac));
+    if (ac) $('#yan-kapat').focus({ preventScroll: true });
+  }
+  $('#menu-btn').addEventListener('click', () => yanMenu(true));
+  $('#yan-kapat').addEventListener('click', () => yanMenu(false));
+  $('#yan-perde').addEventListener('click', () => yanMenu(false));
+  matchMedia('(min-width: 721px)').addEventListener('change', (e) => { if (e.matches) yanMenu(false); });
+  // çekmeceyi sola kaydırarak kapat
+  (() => {
+    let x0 = null, y0 = 0;
+    const yan = $('#yan-menu');
+    yan.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    yan.addEventListener('touchend', (e) => {
+      if (x0 == null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      if (dx < -60 && Math.abs(dy) < 50) yanMenu(false);
+      x0 = null;
+    }, { passive: true });
+  })();
+
   $('#daha-btn').addEventListener('click', () => {
     const d = $('#daha-fazla');
     d.hidden = !d.hidden;
@@ -1354,6 +1430,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && $('.modal-arka')) return modalKapat();
+    if (e.key === 'Escape' && document.body.classList.contains('yan-acik')) return yanMenu(false);
     if ($('#uygulama').hidden) return;
     if (S.rol === 'hoca' && HOCA.tus(e)) return;
     if (e.ctrlKey || e.metaKey || e.altKey || $('.modal-arka')) return;

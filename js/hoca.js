@@ -40,7 +40,7 @@ window.HocaModulu = function (U) {
   function coz(ham) {
     const t = String(ham ?? '').trim().toLocaleUpperCase('tr-TR');
     if (t === '') return null;
-    if (t === 'GM' || t === 'G') return 'GM';
+    if (t === 'GM' || t === 'G' || t === '-') return 'GM'; // telefonun sayı klavyesinde "-" de GM sayılır
     if (!/^\d{1,3}([.,]\d{1,2})?$/.test(t)) return NaN;
     const n = Number(t.replace(',', '.'));
     return n >= 0 && n <= 100 ? n : NaN;
@@ -294,12 +294,14 @@ window.HocaModulu = function (U) {
             <button class="btn cerceve kucuk" id="ng-csv" title="Kayıtlı notları CSV olarak indir"><i class="fa-solid fa-file-csv"></i> CSV</button>
             <button class="btn cerceve kucuk" id="ng-yazdir"><i class="fa-solid fa-print"></i> Yazdır</button>
             <button class="btn cerceve kucuk" id="ng-geri" disabled><i class="fa-solid fa-rotate-left"></i> Geri Al</button>
+            <button class="btn cerceve kucuk dokunmatik" id="ng-gm" type="button" title="Seçili hücreye GM (girmedi) yaz"><i class="fa-solid fa-user-slash"></i> GM</button>
             <button class="btn birincil kucuk" id="ng-kaydet" disabled><i class="fa-solid fa-floppy-disk"></i> Kaydet <span class="sayi" id="ng-sayi"></span></button>
           </div>
         </div>
         <div class="ng-bilgi yazdirma-gizle">
           <span class="ng-durum ok" id="ng-durum"></span>
-          <span class="soluk"><kbd>Enter</kbd> / <kbd>↑</kbd><kbd>↓</kbd> hücreler arası · <b>GM</b> = girmedi · kutuyu boşaltmak notu siler · <kbd>Ctrl</kbd>+<kbd>S</kbd> kaydet</span>
+          <span class="soluk klavyeli"><kbd>Enter</kbd> / <kbd>↑</kbd><kbd>↓</kbd> hücreler arası · <b>GM</b> = girmedi · kutuyu boşaltmak notu siler · <kbd>Ctrl</kbd>+<kbd>S</kbd> kaydet</span>
+          <span class="soluk dokunmatik">Nota dokunup yaz, klavyedeki <b>İleri</b> ile sonrakine geç · <b>GM</b> düğmesi ya da <b>-</b> = girmedi · kutuyu boşaltmak notu siler</span>
         </div>
         <div class="tablo-sar"><table class="tablo ng-tablo">
           <thead><tr><th class="ng-dar-gizle">#</th><th class="ng-dar-gizle">Öğrenci No</th><th class="ng-ad">Ad Soyad</th>
@@ -315,7 +317,7 @@ window.HocaModulu = function (U) {
                 const a = anahtar(k.id, s.id);
                 const deg = H.degisiklik.get(a);
                 const v = deg ? deg.ham : degerMetin(kayitliDeger(k, s.id));
-                return `<td><input class="not-girdi" data-k="${k.id}" data-s="${s.id}" value="${esc(v)}" inputmode="decimal" maxlength="6" autocomplete="off" spellcheck="false" aria-label="${esc(adSoyad(k.ogrenci))} · ${esc(s.tur)}"></td>`;
+                return `<td><input class="not-girdi" data-k="${k.id}" data-s="${s.id}" value="${esc(v)}" inputmode="decimal" enterkeyhint="next" maxlength="6" autocomplete="off" spellcheck="false" aria-label="${esc(adSoyad(k.ogrenci))} · ${esc(s.tur)}"></td>`;
               }).join('')}
               <td data-ort></td><td data-harf></td>
               <td><span class="${k.devamsizlik >= 10 ? 'dusuk' : ''}">${k.devamsizlik} saat</span></td>
@@ -344,6 +346,20 @@ window.HocaModulu = function (U) {
 
   function bagla(d) {
     const tablo = $('.ng-tablo');
+    // dokunmatik "GM" düğmesi: odaktaki (ya da en son dokunulan) hücreye GM yazar; basarken odak kaybolmaz
+    let sonHucre = null;
+    tablo.addEventListener('focusin', (e) => { if (e.target.closest('.not-girdi')) sonHucre = e.target; });
+    const gmBtn = $('#ng-gm');
+    gmBtn.addEventListener('pointerdown', (e) => e.preventDefault());
+    tablo.addEventListener('pointerdown', (e) => { const inp = e.target.closest('.not-girdi'); if (inp) sonHucre = inp; });
+    gmBtn.addEventListener('click', () => {
+      const aktif = document.activeElement;
+      if (aktif?.matches?.('.not-girdi')) sonHucre = aktif;
+      if (!sonHucre || !sonHucre.isConnected) { toast('Önce bir not hücresine dokunun.'); return; }
+      sonHucre.value = 'GM';
+      sonHucre.dispatchEvent(new Event('input', { bubbles: true }));
+      sonHucre.focus();
+    });
     tablo.addEventListener('input', (e) => { const inp = e.target.closest('.not-girdi'); if (inp) hucreDegisti(d, inp); });
     tablo.addEventListener('focusin', (e) => {
       const inp = e.target.closest('.not-girdi');
