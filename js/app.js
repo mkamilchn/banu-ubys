@@ -185,6 +185,8 @@
     if (S.kanal) { sb.removeChannel(S.kanal); S.kanal = null; }
     HOCA.temizle();
     Object.assign(S, { ogr: null, kayitlar: [], mesajlar: [], mesajlarYuklendi: false, donem: AKTIF, hedefler: {}, sekme: 'ana' });
+    clearTimeout(K.zamanlayici);
+    Object.assign(K, { donem: null, dersler: [], talep: null, secim: new Set(), yuklendi: false, zamanlayici: null, kayitZaman: null, mesgul: false });
     modalKapat(true);
     $('#yukleniyor').hidden = true;
     $('#uygulama').hidden = true;
@@ -977,21 +979,307 @@
     $('#yazdir').onclick = () => window.print();
   }
 
-  /* ---------------- KAYIT ONAY ---------------- */
-  function kayitOnaySayfa() {
-    const kayitlar = aktifKayitlar(AKTIF);
-    const top = kayitlar.reduce((a, k) => a + k.ders.akts, 0);
+  /* =========================================================
+     DERS KAYDI ve DANIŞMAN ONAYI
+     Zorunlu dersler kilitli gelir; seçmeliler eklenir. Seçimler taslak olarak
+     otomatik kaydedilir, öğrenci hazır olunca danışman onayına gönderir.
+     Tüm kurallar (AKTS, çakışma, kontenjan) veritabanında da denetlenir.
+     ========================================================= */
+  const KAYIT_DURUM = {
+    'Taslak': { renk: 'mavi', ikon: 'fa-regular fa-pen-to-square', metin: 'Taslak' },
+    'Onay Bekliyor': { renk: 'sari', ikon: 'fa-regular fa-hourglass-half', metin: 'Danışman onayında' },
+    'Onaylandı': { renk: 'yesil', ikon: 'fa-solid fa-circle-check', metin: 'Onaylandı' },
+    'Reddedildi': { renk: 'kirmizi', ikon: 'fa-solid fa-rotate-left', metin: 'Düzeltme istendi' },
+  };
+  const GUN_KISA = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum'];
+  const dakika = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const oturumlar = (d) => (d.saatler?.length ? d.saatler : d.gun ? [d] : []).slice()
+    .sort((a, b) => a.gun - b.gun || a.baslangic.localeCompare(b.baslangic));
+  const oturumMetni = (d) => oturumlar(d).map((s) => `${GUN_KISA[s.gun - 1]} ${s.baslangic.slice(0, 5)}–${s.bitis.slice(0, 5)}`).join(', ');
+  const derslikMetni = (d) => [...new Set(oturumlar(d).map((s) => s.derslik).filter(Boolean))].join(', ') || d.ogretim_turu;
+  const donemAcik = (d) => !!d && Date.now() >= new Date(d.baslangic) && Date.now() <= new Date(d.bitis);
+  // Seçilen dersler arasındaki saat çakışmaları (her ders çifti için ilk çakışan oturum)
+  function cakismalar(dersler) {
+    const out = [];
+    for (let i = 0; i < dersler.length; i++) {
+      for (let j = i + 1; j < dersler.length; j++) {
+        const x = oturumlar(dersler[i]).find((a) => oturumlar(dersler[j]).some((b) =>
+          a.gun === b.gun && dakika(a.baslangic) < dakika(b.bitis) && dakika(b.baslangic) < dakika(a.bitis)));
+        if (x) out.push({ a: dersler[i], b: dersler[j], gun: x.gun });
+      }
+    }
+    return out;
+  }
+
+  const K = { donem: null, dersler: [], talep: null, secim: new Set(), yuklendi: false, zamanlayici: null, kayitZaman: null, mesgul: false };
+  const kayitDuzenlenebilir = () => donemAcik(K.donem) && (!K.talep || ['Taslak', 'Reddedildi'].includes(K.talep.durum));
+  // Onay bekleyen / onaylı kayıt kendi kontenjanını zaten tutuyor
+  const yerTutuyor = () => ['Onay Bekliyor', 'Onaylandı'].includes(K.talep?.durum);
+
+  async function dersKaydiYukle() {
+    const d = await sb.from('kayit_donemleri').select('*').order('baslangic', { ascending: false }).limit(1).maybeSingle();
+    if (d.error) throw d.error;
+    K.donem = d.data;
+    K.dersler = []; K.talep = null; K.secim = new Set();
+    if (K.donem) {
+      const [m, dol, t] = await Promise.all([
+        sb.from('mufredat').select('secmeli, ders:dersler(*, hoca:ogretim_uyeleri(unvan, ad, soyad), saatler:ders_saatleri(*))').eq('bolum_id', S.ogr.bolum_id),
+        sb.rpc('ders_dolulugu', { p_donem: K.donem.donem }),
+        sb.from('ders_kayit_talepleri').select('*, secimler:ders_kayit_secimleri(ders_id)').eq('donem', K.donem.donem).eq('ogrenci_id', S.ogr.id).maybeSingle(),
+      ]);
+      for (const r of [m, dol, t]) if (r.error) throw r.error;
+      const dolu = Object.fromEntries(dol.data.map((x) => [x.ders_id, x.dolu]));
+      K.dersler = m.data.filter((x) => x.ders?.donem === K.donem.donem)
+        .map((x) => ({ ...x.ders, secmeli: x.secmeli, dolu: dolu[x.ders.id] || 0 }))
+        .sort((a, b) => a.secmeli - b.secmeli || (a.bolum_id ? 0 : 1) - (b.bolum_id ? 0 : 1) || a.kod.localeCompare(b.kod, 'tr'));
+      K.talep = t.data;
+      (t.data?.secimler || []).forEach((s) => K.secim.add(s.ders_id));
+      K.dersler.forEach((x) => { if (!x.secmeli) K.secim.add(x.id); }); // zorunlular her zaman seçili
+    }
+    K.yuklendi = true;
+  }
+
+  async function dersKaydiSayfa() {
+    const ilk = !K.yuklendi;
+    if (ilk) $('#icerik').innerHTML = '<section class="kart panel"><p class="bos"><i class="fa-solid fa-spinner fa-spin"></i> Ders kaydı bilgileri yükleniyor…</p></section>';
+    else dersKaydiCiz();
+    if (K.zamanlayici || K.mesgul) return; // kaydedilmemiş seçim varken sunucudan ezme
+    try { await dersKaydiYukle(); } catch (e) {
+      if (ilk && S.sekme === 'kayit') $('#icerik').innerHTML = `<section class="kart panel"><p class="bos">${esc(supabaseHata(e, 'Ders kaydı bilgileri alınamadı.'))}</p></section>`;
+      return;
+    }
+    if (S.sekme !== 'kayit') return;
+    if (ilk) { dersKaydiCiz(); animasyonlar($('#icerik')); } else dersKaydiGuncelle();
+  }
+
+  function dersKaydiCiz() {
+    const d = K.donem;
+    if (!d || !K.dersler.length) {
+      $('#icerik').innerHTML = `<section class="kart panel"><div class="panel-baslik"><h2><span class="ikon-kutu"><i class="fa-solid fa-list-check"></i></span> Ders Kaydı</h2></div>
+        <p class="bos"><i class="fa-regular fa-calendar-xmark fa-2x"></i><br>Şu an açık bir ders kayıt dönemi yok.</p></section>${gecmisKayitHtml()}`;
+      return;
+    }
     $('#icerik').innerHTML = `
+      <section class="kart panel dkr">
+        <div class="panel-baslik">
+          <h2><span class="ikon-kutu"><i class="fa-solid fa-list-check"></i></span> Ders Kaydı</h2>
+          <span id="dkr-rozet"></span>
+        </div>
+        <div class="dkr-bilgi">
+          <span><i class="fa-regular fa-calendar"></i> <b>${esc(d.donem)}</b></span>
+          <span><i class="fa-regular fa-clock"></i> Kayıt: ${fmtTarih(d.baslangic, { saat: false })} – ${fmtTarih(d.bitis, { saat: false })}</span>
+          <span><i class="fa-solid fa-user-tie"></i> Danışman: <b>${esc(hocaAd(S.ogr.danisman))}</b></span>
+          <span><i class="fa-solid fa-scale-balanced"></i> Dönem yükü: ${d.min_akts}–${d.max_akts} AKTS</span>
+        </div>
+        <div id="dkr-bant"></div>
+        <div class="dkr-duzen">
+          <div class="dkr-liste" id="dkr-liste"></div>
+          <aside class="dkr-ozet" id="dkr-ozet" aria-live="polite"></aside>
+        </div>
+      </section>
+      ${gecmisKayitHtml()}`;
+    $('#dkr-liste').addEventListener('change', (e) => {
+      const c = e.target.closest('[data-dkr-ders]');
+      if (c) secimDegisti(+c.dataset.dkrDers, c.checked);
+    });
+    $('#dkr-ozet').addEventListener('click', (e) => {
+      if (e.target.closest('[data-dkr-gonder]')) onayaGonder();
+      else if (e.target.closest('#dkr-geri-cek')) onaydanGeriCek();
+    });
+    dersKaydiGuncelle();
+  }
+
+  // Liste, özet ve durum bandını (sayfayı baştan çizmeden) yeniler
+  function dersKaydiGuncelle() {
+    if (!$('#dkr-liste')) return;
+    const d = K.donem, t = K.talep, duzen = kayitDuzenlenebilir();
+    const secili = K.dersler.filter((x) => K.secim.has(x.id));
+    const akts = secili.reduce((a, x) => a + x.akts, 0);
+    const kredi = secili.reduce((a, x) => a + x.kredi, 0);
+    const cak = cakismalar(secili);
+    const cakisan = new Map();
+    cak.forEach(({ a, b }) => { cakisan.set(a.id, [...(cakisan.get(a.id) || []), b.kod]); cakisan.set(b.id, [...(cakisan.get(b.id) || []), a.kod]); });
+    const doluMu = (x) => x.kontenjan && x.dolu - (yerTutuyor() && K.secim.has(x.id) ? 1 : 0) >= x.kontenjan;
+
+    // durum rozeti ve bant
+    const ds = KAYIT_DURUM[t?.durum] || { renk: '', ikon: 'fa-regular fa-circle', metin: 'Henüz kaydedilmedi' };
+    $('#dkr-rozet').innerHTML = `<span class="rozet ${ds.renk}"><i class="${ds.ikon}"></i> ${ds.metin}</span>`;
+    const not = t?.danisman_notu ? `<blockquote class="ik-gerekce">${esc(t.danisman_notu)}<small>${esc(hocaAd(S.ogr.danisman))}${t.karar_tarihi ? ' · ' + fmtTarih(t.karar_tarihi) : ''}</small></blockquote>` : '';
+    let bant;
+    if (!donemAcik(d) && t?.durum !== 'Onaylandı') {
+      bant = `<div class="dkr-bant sari"><i class="fa-regular fa-calendar-xmark"></i><div><b>Ders kayıt dönemi ${Date.now() < new Date(d.baslangic) ? 'henüz başlamadı' : 'sona erdi'}.</b> Kayıt tarihleri: ${fmtTarih(d.baslangic, { saat: false })} – ${fmtTarih(d.bitis, { saat: false })}.</div></div>`;
+    } else if (t?.durum === 'Onay Bekliyor') {
+      bant = `<div class="dkr-bant sari"><i class="fa-regular fa-hourglass-half"></i><div><b>Kaydın danışman onayında.</b> ${fmtTarih(t.gonderim_tarihi)} tarihinde gönderildi. Danışmanın karar verene kadar seçimlerini değiştiremezsin; gerekirse onaydan geri çekebilirsin.</div></div>`;
+    } else if (t?.durum === 'Onaylandı') {
+      bant = `<div class="dkr-bant yesil"><i class="fa-solid fa-circle-check"></i><div><b>Ders kaydın onaylandı.</b> ${fmtTarih(t.karar_tarihi)} tarihinde danışmanın tarafından onaylandı. Değişiklik için ekle-bırak haftasında danışmanınla görüşebilirsin.${not}</div></div>`;
+    } else if (t?.danisman_notu) {
+      bant = `<div class="dkr-bant kirmizi"><i class="fa-solid fa-rotate-left"></i><div><b>Danışmanın kaydını düzeltme için geri gönderdi.</b> Seçimlerini güncelleyip tekrar gönder.${not}</div></div>`;
+    } else {
+      bant = `<div class="dkr-bant mavi"><i class="fa-solid fa-circle-info"></i><div>Zorunlu derslerin seçili geldi. Seçmeli derslerini ekleyerek <b>${d.min_akts}–${d.max_akts} AKTS</b> aralığını tamamla, sonra danışman onayına gönder. Seçimlerin taslak olarak otomatik kaydedilir.</div></div>`;
+    }
+    $('#dkr-bant').innerHTML = bant;
+
+    // ders listesi
+    const satir = (x) => {
+      const sec = K.secim.has(x.id);
+      const dolu = doluMu(x);
+      const kilitli = !x.secmeli || !duzen || (dolu && !sec);
+      const kalan = x.kontenjan ? x.kontenjan - x.dolu : null;
+      const etiket = [
+        !x.secmeli ? '<span class="rozet mavi"><i class="fa-solid fa-lock"></i> Zorunlu</span>' : '',
+        x.ogretim_turu === 'Uzaktan' ? '<span class="rozet yesil">Uzaktan</span>' : '',
+        x.kontenjan ? (dolu ? `<span class="rozet kirmizi">Kontenjan dolu (${x.dolu}/${x.kontenjan})</span>`
+          : `<span class="rozet ${kalan <= 2 ? 'sari' : ''}">Kontenjan ${x.dolu}/${x.kontenjan}${kalan <= 2 ? ` · son ${kalan}` : ''}</span>`) : '',
+        cakisan.has(x.id) ? `<span class="rozet kirmizi"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(cakisan.get(x.id).join(', '))} ile çakışıyor</span>` : '',
+      ].join('');
+      return `<label class="dkr-ders ${sec ? 'secili' : ''} ${kilitli ? 'kilitli' : ''} ${cakisan.has(x.id) ? 'cakisiyor' : ''}">
+        <input type="checkbox" data-dkr-ders="${x.id}" ${sec ? 'checked' : ''} ${kilitli ? 'disabled' : ''} aria-label="${esc(x.kod)} ${esc(x.ad)}">
+        <span class="dkr-ana">
+          <b><span class="dkr-kod">${esc(x.kod)}</span> ${esc(x.ad)}</b>
+          <small>${esc(hocaAd(x.hoca))}</small>
+          <small><i class="fa-regular fa-clock"></i> ${esc(oturumMetni(x))} · ${esc(derslikMetni(x))}</small>
+          ${etiket ? `<span class="dkr-etiket">${etiket}</span>` : ''}
+        </span>
+        <span class="dkr-akts"><b>${x.akts}</b><small>AKTS</small></span>
+      </label>`;
+    };
+    const zorunlu = K.dersler.filter((x) => !x.secmeli), secmeli = K.dersler.filter((x) => x.secmeli);
+    const secmeliSay = secmeli.filter((x) => K.secim.has(x.id)).length;
+    const odak = document.activeElement?.dataset?.dkrDers; // klavyeyle seçim yapan kullanıcının odağı korunur
+    $('#dkr-liste').innerHTML = `
+      <h3 class="dkr-grup">Zorunlu Dersler <small>${zorunlu.length} ders · ${zorunlu.reduce((a, x) => a + x.akts, 0)} AKTS</small></h3>
+      ${zorunlu.map(satir).join('')}
+      <h3 class="dkr-grup">Seçmeli Dersler <small>${secmeliSay} / ${secmeli.length} seçildi</small></h3>
+      ${secmeli.map(satir).join('') || '<p class="bos kucuk">Bu dönem seçmeli ders açılmadı.</p>'}`;
+    if (odak) $(`[data-dkr-ders="${odak}"]`)?.focus({ preventScroll: true });
+
+    // özet: AKTS, uyarılar, haftalık görünüm, düğmeler
+    const uyarilar = [];
+    if (duzen) {
+      if (akts < d.min_akts) uyarilar.push(['uyari', 'fa-solid fa-circle-exclamation', `En az ${d.min_akts} AKTS gerekli: <b>${d.min_akts - akts} AKTS</b> daha seç.`]);
+      if (akts > d.max_akts) uyarilar.push(['hata', 'fa-solid fa-circle-xmark', `Üst sınır ${d.max_akts} AKTS: <b>${akts - d.max_akts} AKTS</b> fazla.`]);
+      cak.forEach(({ a, b, gun }) => uyarilar.push(['hata', 'fa-solid fa-triangle-exclamation', `<b>${esc(a.kod)}</b> ile <b>${esc(b.kod)}</b> ${GUNLER[gun - 1]} günü çakışıyor.`]));
+      secili.filter(doluMu).forEach((x) => uyarilar.push(['hata', 'fa-solid fa-users-slash', `<b>${esc(x.kod)}</b> dersinin kontenjanı doldu; başka bir seçmeli seç.`]));
+      if (!uyarilar.length) uyarilar.push(['tamam', 'fa-solid fa-circle-check', 'Seçimin danışman onayına gönderilmeye hazır.']);
+    }
+    const hazir = duzen && uyarilar.every((u) => u[0] === 'tamam');
+    const olcek = d.max_akts + 5;
+    const durumRenk = akts > d.max_akts ? 'kirmizi' : akts >= d.min_akts ? 'yesil' : 'sari';
+    const hafta = GUN_KISA.map((g, gi) => {
+      const blok = secili.flatMap((x) => oturumlar(x).filter((s) => s.gun === gi + 1).map((s) => ({ x, s })))
+        .sort((p, q) => p.s.baslangic.localeCompare(q.s.baslangic));
+      return `<div class="dkr-gun"><b>${g}</b>${blok.map(({ x, s }) => `<span class="${cakisan.has(x.id) ? 'cak' : ''} ${x.secmeli ? 'sec' : ''}" title="${esc(`${x.kod} ${x.ad} · ${s.baslangic.slice(0, 5)}–${s.bitis.slice(0, 5)}`)}">${esc(x.kod)}<small>${s.baslangic.slice(0, 5)}</small></span>`).join('') || '<em>—</em>'}</div>`;
+    }).join('');
+    let butonlar = '';
+    if (duzen) butonlar = `<button class="btn birincil genis" id="dkr-gonder" data-dkr-gonder ${hazir && !K.mesgul ? '' : 'disabled'}><i class="fa-solid fa-paper-plane"></i> Danışman Onayına Gönder</button>`;
+    else if (t?.durum === 'Onay Bekliyor' && donemAcik(d)) butonlar = `<button class="btn cerceve genis" id="dkr-geri-cek" ${K.mesgul ? 'disabled' : ''}><i class="fa-solid fa-rotate-left"></i> Onaydan Geri Çek</button>`;
+    if (t && t.durum !== 'Taslak') butonlar += `<button class="btn cerceve genis" data-sekme="sohbet"><i class="fa-regular fa-comments"></i> Danışmana Yaz</button>`;
+    const bilgi = K.zamanlayici || K.mesgul ? '<i class="fa-solid fa-spinner fa-spin"></i> Kaydediliyor…'
+      : duzen && K.kayitZaman ? `<i class="fa-solid fa-check"></i> Taslak kaydedildi · ${pad(K.kayitZaman.getHours())}:${pad(K.kayitZaman.getMinutes())}`
+      : duzen && t ? `Taslak · son değişiklik ${fmtTarih(t.guncellendi)}`
+      : duzen ? 'Seçimlerin otomatik olarak taslak kaydedilir.' : '';
+    $('#dkr-ozet').innerHTML = `
+      <div class="dkr-akts-ust"><span>Dönem yükü</span><b>${akts} <small>/ ${d.max_akts} AKTS</small></b></div>
+      <div class="dkr-cubuk ${durumRenk}" role="meter" aria-valuemin="0" aria-valuemax="${olcek}" aria-valuenow="${akts}" aria-label="Seçilen AKTS">
+        <span style="width:${Math.min(100, (akts / olcek) * 100)}%"></span>
+        <i style="left:${(d.min_akts / olcek) * 100}%" title="En az ${d.min_akts} AKTS"></i><i style="left:${(d.max_akts / olcek) * 100}%" title="En fazla ${d.max_akts} AKTS"></i>
+      </div>
+      <small class="soluk">${secili.length} ders · ${kredi} kredi</small>
+      ${uyarilar.length ? `<ul class="dkr-uyarilar">${uyarilar.map(([tur, ikon, m]) => `<li class="${tur}"><i class="${ikon}"></i><span>${m}</span></li>`).join('')}</ul>` : ''}
+      <div class="dkr-hafta-bas">Haftalık görünüm</div>
+      <div class="dkr-hafta">${hafta}</div>
+      ${butonlar ? `<div class="dkr-butonlar">${butonlar}</div>` : ''}
+      ${bilgi ? `<small class="dkr-kayit-bilgi soluk">${bilgi}</small>` : ''}
+      ${duzen ? `<div class="dkr-alt-bar">
+        <div class="dkr-alt-akts ${durumRenk}"><b>${akts}</b><small>/ ${d.max_akts} AKTS</small></div>
+        <span class="dkr-alt-metin">${hazir ? 'Göndermeye hazır' : esc(uyarilar[0][2].replace(/<[^>]+>/g, ''))}</span>
+        <button class="btn birincil kucuk" data-dkr-gonder ${hazir && !K.mesgul ? '' : 'disabled'}><i class="fa-solid fa-paper-plane"></i> Gönder</button>
+      </div>` : ''}`;
+    $('.dkr')?.classList.toggle('alt-barli', duzen);
+  }
+
+  function secimDegisti(id, secili) {
+    if (!kayitDuzenlenebilir()) return;
+    if (secili) K.secim.add(id); else K.secim.delete(id);
+    clearTimeout(K.zamanlayici);
+    K.zamanlayici = setTimeout(() => taslakKaydet(), 700);
+    dersKaydiGuncelle();
+  }
+
+  async function kayitRpc(gonder) {
+    clearTimeout(K.zamanlayici); K.zamanlayici = null;
+    K.mesgul = true;
+    const { data, error } = await sb.rpc('ders_kaydi_kaydet', { p_dersler: [...K.secim], p_gonder: gonder });
+    K.mesgul = false;
+    if (error) { toast(supabaseHata(error, 'Ders kaydı kaydedilemedi.'), 'hata'); dersKaydiGuncelle(); return false; }
+    K.talep = { ...data, secimler: [...K.secim].map((ders_id) => ({ ders_id })) };
+    K.kayitZaman = new Date();
+    return true;
+  }
+  async function taslakKaydet() {
+    await kayitRpc(false);
+    if (!K.zamanlayici) dersKaydiGuncelle(); // bu arada yeni seçim yapıldıysa o kayıt bekleniyor
+  }
+
+  async function onayaGonder() {
+    const secili = K.dersler.filter((x) => K.secim.has(x.id));
+    const ok = await onayla({
+      baslik: 'Danışman onayına gönder', ikon: 'fa-solid fa-paper-plane', evet: 'Gönder',
+      mesaj: `<p style="margin-top:0"><b>${secili.length} ders · ${secili.reduce((a, x) => a + x.akts, 0)} AKTS</b> danışmanın <b>${esc(hocaAd(S.ogr.danisman))}</b> onayına gönderilecek.</p>
+        <p class="soluk" style="margin-bottom:0">Danışmanın karar verene kadar seçimlerini değiştiremezsin; gerekirse onaydan geri çekebilirsin.</p>`,
+    });
+    if (!ok) return;
+    if (!(await kayitRpc(true))) return;
+    toast('Ders kaydın danışman onayına gönderildi.');
+    await kayitYenile();
+  }
+
+  async function onaydanGeriCek() {
+    const ok = await onayla({
+      baslik: 'Onaydan geri çek', ikon: 'fa-solid fa-rotate-left', evet: 'Geri çek', tehlike: true,
+      mesaj: '<p style="margin:0">Kaydın taslağa döner ve seçmeli derslerdeki kontenjan yerin bırakılır. Değişiklik yaptıktan sonra yeniden onaya göndermen gerekir.</p>',
+    });
+    if (!ok) return;
+    K.mesgul = true; dersKaydiGuncelle();
+    const { error } = await sb.rpc('ders_kaydi_geri_cek');
+    K.mesgul = false;
+    if (error) { toast(supabaseHata(error), 'hata'); dersKaydiGuncelle(); return; }
+    K.kayitZaman = null;
+    toast('Kaydın onaydan geri çekildi; artık düzenleyebilirsin.');
+    await kayitYenile();
+  }
+
+  async function kayitYenile() {
+    try { await dersKaydiYukle(); } catch (e) { console.error(e); }
+    if (S.sekme === 'kayit') dersKaydiGuncelle();
+  }
+
+  // Danışman karar verince (Realtime) öğrenci ekranı yenilenir
+  function kayitTalebiDegisti(p) {
+    const eski = K.talep?.durum, yeni = p.new?.durum;
+    if (!yeni || yeni === eski) return;
+    if (yeni === 'Onaylandı') toast('Ders kaydın danışmanın tarafından onaylandı.');
+    else if (yeni === 'Reddedildi') toast('Danışmanın ders kaydını düzeltme için geri gönderdi.', 'hata');
+    else if (yeni === 'Onay Bekliyor' && eski === 'Onaylandı') toast('Danışmanın ders kaydının onayını kaldırdı.');
+    else return; // öğrencinin kendi işlemi
+    if (S.sekme === 'kayit') kayitYenile(); else K.yuklendi = false;
+  }
+
+  // Bir önceki (yürüyen) dönemin onaylı kaydı
+  function gecmisKayitHtml() {
+    const kayitlar = aktifKayitlar(AKTIF);
+    if (!kayitlar.length) return '';
+    const top = kayitlar.reduce((a, k) => a + k.ders.akts, 0);
+    return `
       <section class="kart panel">
-        <div class="panel-baslik"><h2><span class="ikon-kutu"><i class="fa-regular fa-square-check"></i></span> Kayıt Onay</h2>
+        <div class="panel-baslik"><h3><span class="ikon-kutu"><i class="fa-regular fa-square-check"></i></span> ${esc(AKTIF)} · Onaylı Kayıt</h3>
           <span class="rozet yesil"><i class="fa-solid fa-check"></i> Danışman onayı tamamlandı · 26.09.2026</span></div>
         <div class="tablo-sar"><table class="tablo">
-          <thead><tr><th>Kod</th><th>Ders</th><th>Öğretim Elemanı</th><th>Tür</th><th>AKTS</th><th>Durum</th></tr></thead>
+          <thead><tr><th>Kod</th><th>Ders</th><th>Öğretim Elemanı</th><th>Tür</th><th>AKTS</th></tr></thead>
           <tbody>${kayitlar.map((k) => `<tr><td><b>${esc(k.ders.kod)}</b></td><td>${esc(k.ders.ad)}</td><td>${esc(hocaAd(k.ders.hoca))}</td>
-            <td>${esc(k.ders.ogretim_turu)}</td><td>${k.ders.akts}</td><td><span class="rozet yesil">Onaylandı</span></td></tr>`).join('')}</tbody>
-          <tfoot><tr><td colspan="4">Toplam</td><td>${top}</td><td></td></tr></tfoot>
+            <td>${esc(k.ders.ogretim_turu)}</td><td>${k.ders.akts}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td colspan="4">Toplam</td><td>${top}</td></tr></tfoot>
         </table></div>
-        <p class="soluk" style="font-size:13px;margin-bottom:0">Danışman: <b>${esc(hocaAd(S.ogr.danisman))}</b> · Ofis: ${esc(S.ogr.danisman?.ofis || '—')}</p>
       </section>`;
   }
 
@@ -1095,6 +1383,7 @@
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notlar' }, notlarDegisti)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notlar' }, notlarDegisti)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bakiyeler', filter: `ogrenci_id=eq.${S.ogr.id}` }, bakiyeDegisti)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'ders_kayit_talepleri', filter: `ogrenci_id=eq.${S.ogr.id}` }, kayitTalebiDegisti)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'not_itirazlari', filter: `ogrenci_id=eq.${S.ogr.id}` }, (p) => {
         if (['Kabul', 'Ret'].includes(p.new.durum)) toast(`Not itirazın sonuçlandı: ${p.new.durum === 'Kabul' ? 'kabul edildi' : 'reddedildi'}.`);
         notlarDegisti();
@@ -1190,14 +1479,6 @@
       };
     },
 
-    dersSecme() {
-      const kayitlar = aktifKayitlar(AKTIF);
-      modalAc('Ders Seçme', 'fa-regular fa-pen-to-square', `
-        <ul class="bilgi-liste">
-          <li><i class="fa-solid fa-calendar-xmark"></i><div><b>Ders seçme dönemi kapalı.</b><br><span class="soluk">2026-2027 Güz ders kayıtları 15–26 Eylül 2026 tarihlerinde yapıldı. Bahar dönemi kayıtları Şubat 2027'de açılacaktır.</span></div></li>
-          <li><i class="fa-solid fa-list-check"></i><div><b>Kayıtlı dersler (${kayitlar.length})</b><br><span class="soluk">${kayitlar.map((k) => esc(k.ders.kod)).join(' · ')} — toplam ${kayitlar.reduce((a, k) => a + k.ders.akts, 0)} AKTS</span></div></li>
-        </ul>`);
-    },
 
     belge() {
       const o = S.ogr;
@@ -1338,7 +1619,7 @@
   const OGRENCI = {
     SEKMELER: ['ana', 'sohbet', 'duyurular', 'notdurum', 'hedef', 'program', 'transkript', 'kayit'],
     sistemAdi: 'Öğrenci Bilgi Sistemi', sohbetSekmesi: 'sohbet',
-    sayfalar: { ana: anaSayfa, sohbet: sohbetSayfa, duyurular: duyurularSayfa, notdurum: notDurumSayfa, hedef: hedefSayfa, program: programSayfa, transkript: transkriptSayfa, kayit: kayitOnaySayfa },
+    sayfalar: { ana: anaSayfa, sohbet: sohbetSayfa, duyurular: duyurularSayfa, notdurum: notDurumSayfa, hedef: hedefSayfa, program: programSayfa, transkript: transkriptSayfa, kayit: dersKaydiSayfa },
     yukle: verileriYukle, hero: heroCiz, kanalAc: ogrenciKanaliniAc,
   };
 
@@ -1347,6 +1628,7 @@
     sb, C, AKTIF, HARFLER, GUNLER, RENKLER, $, $$, esc, pad, trUp, harfNotu, harfRozet, fmtNot, fmtTarih, isoGun, hocaAd,
     toast, modalAc, modalKapat, onayla, supabaseHata, histogram, duyuruKarti, duyurularSayfa, programCiz, mesajlarHtml,
     animasyonlar, csvIndir, cip, sayi, sekme: () => S.sekme, sekmeAc,
+    KAYIT_DURUM, GUN_KISA, oturumlar, oturumMetni, derslikMetni, cakismalar, donemAcik,
   });
   const rol = () => (S.rol === 'hoca' ? HOCA : OGRENCI);
 

@@ -5,12 +5,13 @@
    Yetkiler veritabanında RLS ve güvenli fonksiyonlarla denetlenir:
    - notlari_kaydet(p_notlar)  → yalnızca kendi dersinin notlarını yazabilir
    - itiraz_sonuclandir(...)    → yalnızca kendi dersine gelen itirazı sonuçlandırabilir
+   - ders_kaydi_karar(...)      → yalnızca danışmanı olduğu öğrencinin ders kaydını onaylar / geri gönderir
    ========================================================= */
 window.HocaModulu = function (U) {
   'use strict';
   const { sb, $, $$, esc, pad, trUp, fmtNot, fmtTarih, harfNotu, harfRozet, toast, modalAc, onayla, supabaseHata, AKTIF } = U;
 
-  const SEKMELER = ['ana', 'notgiris', 'itirazlar', 'danismanlik', 'duyurular', 'program'];
+  const SEKMELER = ['ana', 'notgiris', 'itirazlar', 'danismanlik', 'kayitonay', 'duyurular', 'program'];
   const HAZIR_YANITLAR = [
     'Ofis saatimde görüşebiliriz: Salı 14:00–16:00.',
     'Notunu kontrol edip sana döneceğim.',
@@ -20,6 +21,7 @@ window.HocaModulu = function (U) {
 
   const H = {
     hoca: null, dersler: [], danisanlar: [], itirazlar: [], mesajlar: [],
+    kayitDonemi: null, talepler: [], mufredat: new Map(), kayitFiltre: 'Bekleyen', hatirlatilan: new Set(),
     seciliDers: null, seciliDanisan: null, itirazFiltre: 'Bekleyen', arama: '', danisanArama: '',
     degisiklik: new Map(), sonKaydedilen: new Set(), kanal: null, kaydediliyor: false,
   };
@@ -29,6 +31,9 @@ window.HocaModulu = function (U) {
   const basHarf = (o) => (o?.ad?.[0] || '') + (o?.soyad?.[0] || '');
   const bekliyor = (i) => i.durum === 'Beklemede' || i.durum === 'İnceleniyor';
   const bekleyenler = () => H.itirazlar.filter(bekliyor);
+  const bekleyenKayitlar = () => H.talepler.filter((t) => t.durum === 'Onay Bekliyor')
+    .sort((a, b) => new Date(a.gonderim_tarihi) - new Date(b.gonderim_tarihi));
+  const talepOf = (ogrenciId) => H.talepler.find((t) => t.ogrenci_id === ogrenciId);
   const seciliDers = () => H.dersler.find((d) => d.id === H.seciliDers) || H.dersler[0] || null;
   const danisan = (id) => H.danisanlar.find((o) => o.id === id);
   const anahtar = (kayitId, sinavId) => kayitId + ':' + sinavId;
@@ -91,14 +96,14 @@ window.HocaModulu = function (U) {
     if (error) throw error;
     if (!data) throw new Error('Bu hesap bir öğretim üyesi kaydıyla eşleşmiyor.');
     H.hoca = data;
-    await Promise.all([dersleriYukle(), danisanlariYukle(), itirazlariYukle(), mesajlariYukle()]);
+    await Promise.all([dersleriYukle(), danisanlariYukle().then(kayitTalepleriYukle), itirazlariYukle(), mesajlariYukle()]);
     if (!H.dersler.some((d) => d.id === H.seciliDers)) H.seciliDers = H.dersler[0]?.id ?? null;
   }
 
   async function dersleriYukle() {
     const { data, error } = await sb.from('dersler')
       .select('*, saatler:ders_saatleri(*), sinavlar(*), kayitlar(id, devamsizlik, ogrenci:ogrenciler(id, ogrenci_no, ad, soyad, eposta), notlar(*))')
-      .eq('ogretim_uyesi_id', H.hoca.id).order('kod');
+      .eq('ogretim_uyesi_id', H.hoca.id).eq('donem', AKTIF).order('kod');
     if (error) throw error;
     data.forEach((d) => {
       d.sinavlar.sort((a, b) => a.sira - b.sira);
@@ -109,7 +114,7 @@ window.HocaModulu = function (U) {
 
   async function danisanlariYukle() {
     const { data, error } = await sb.from('ogrenciler')
-      .select('id, ogrenci_no, ad, soyad, eposta, telefon, sehir, sinif, kayit_yili, bolum:bolumler(ad), kayitlar(id, devamsizlik, ders:dersler(kod, ad, akts, donem, sinavlar(id, agirlik)), notlar(sinav_id, puan, girmedi))')
+      .select('id, ogrenci_no, ad, soyad, eposta, telefon, sehir, sinif, kayit_yili, bolum_id, bolum:bolumler(ad), kayitlar(id, devamsizlik, ders:dersler(kod, ad, akts, donem, sinavlar(id, agirlik)), notlar(sinav_id, puan, girmedi))')
       .eq('danisman_id', H.hoca.id).order('ogrenci_no');
     if (error) throw error;
     H.danisanlar = data;
@@ -121,6 +126,30 @@ window.HocaModulu = function (U) {
       .order('tarih', { ascending: false });
     if (error) throw error;
     H.itirazlar = data.filter((i) => i.ogrenci && i.not?.sinav?.ders);
+  }
+
+  // Danışanların bu kayıt dönemindeki ders kayıt talepleri
+  async function kayitTalepleriYukle() {
+    const d = await sb.from('kayit_donemleri').select('*').order('baslangic', { ascending: false }).limit(1).maybeSingle();
+    if (d.error) throw d.error;
+    H.kayitDonemi = d.data;
+    if (!d.data || !H.danisanlar.length) { H.talepler = []; return; }
+    const [t, m] = await Promise.all([
+      sb.from('ders_kayit_talepleri')
+        .select('*, secimler:ders_kayit_secimleri(ders:dersler(id, kod, ad, akts, kredi, ogretim_turu, gun, baslangic, bitis, derslik, saatler:ders_saatleri(gun, baslangic, bitis, derslik)))')
+        .eq('donem', d.data.donem),
+      sb.from('mufredat').select('bolum_id, ders_id, secmeli'),
+    ]);
+    if (t.error) throw t.error;
+    if (m.error) throw m.error;
+    H.mufredat = new Map(m.data.map((r) => [`${r.bolum_id}:${r.ders_id}`, r.secmeli]));
+    H.talepler = t.data.filter((x) => danisan(x.ogrenci_id)).map((x) => {
+      const o = danisan(x.ogrenci_id);
+      const dersler = x.secimler.map((s) => s.ders).filter(Boolean)
+        .map((ders) => ({ ...ders, secmeli: !!H.mufredat.get(`${o.bolum_id}:${ders.id}`) }))
+        .sort((a, b) => a.secmeli - b.secmeli || a.kod.localeCompare(b.kod, 'tr'));
+      return { ...x, ogrenci: o, dersler, akts: dersler.reduce((a, y) => a + y.akts, 0), kredi: dersler.reduce((a, y) => a + y.kredi, 0) };
+    });
   }
 
   async function mesajlariYukle() {
@@ -143,9 +172,11 @@ window.HocaModulu = function (U) {
   }
   function rozetleriGuncelle() {
     const m = toplamOkunmamis(), i = bekleyenler().length;
-    const ms = $('#mesaj-sayi'), is = $('#itiraz-sayi');
+    const k = bekleyenKayitlar().length;
+    const ms = $('#mesaj-sayi'), is = $('#itiraz-sayi'), ks = $('#kayit-sayi');
     if (ms) { ms.textContent = m; ms.hidden = !m; }
     if (is) { is.textContent = i; is.hidden = !i; }
+    if (ks) { ks.textContent = k; ks.hidden = !k; }
     $('#sohbet-rozet').hidden = !m;
   }
 
@@ -183,6 +214,7 @@ window.HocaModulu = function (U) {
           <div class="ders-izgara kademeli">${H.dersler.map(dersKarti).join('') || '<p class="bos">Bu dönem verdiğiniz ders bulunmuyor.</p>'}</div>
         </section>
         <div class="sag-kolon kademeli">
+          ${kayitMini()}
           ${itirazMini()}
           ${bugunMini()}
           ${U.duyuruKarti(4)}
@@ -670,6 +702,207 @@ window.HocaModulu = function (U) {
   }
 
   /* =========================================================
+     KAYIT ONAY (danışman)
+     ========================================================= */
+  const KAYIT_FILTRELER = {
+    Bekleyen: (o, t) => t?.durum === 'Onay Bekliyor',
+    Onaylanan: (o, t) => t?.durum === 'Onaylandı',
+    'Geri Gönderilen': (o, t) => t?.durum === 'Reddedildi',
+    Göndermeyen: (o, t) => !t || t.durum === 'Taslak',
+  };
+
+  function kayitMini() {
+    if (!H.danisanlar.length || !H.kayitDonemi) return '';
+    const b = bekleyenKayitlar();
+    const onayli = H.talepler.filter((t) => t.durum === 'Onaylandı').length;
+    return `
+      <section class="kart panel">
+        <div class="panel-baslik"><h3><span class="ikon-kutu"><i class="fa-solid fa-list-check"></i></span> Kayıt Onayı Bekleyenler</h3>
+          <button class="link-btn" data-sekme="kayitonay">Tümü →</button></div>
+        ${b.length ? `<div class="mini-liste">${b.slice(0, 4).map((t) => `
+          <button class="mini-satir" data-sekme="kayitonay">
+            <span class="avatar kucuk">${esc(basHarf(t.ogrenci))}</span>
+            <span class="ms-metin"><b>${esc(adSoyad(t.ogrenci))}</b><small>${t.dersler.length} ders · ${t.akts} AKTS</small></span>
+            <time>${fmtTarih(t.gonderim_tarihi, { saat: false })}</time>
+          </button>`).join('')}</div>`
+        : `<p class="bos kucuk"><i class="fa-regular fa-circle-check"></i> Onay bekleyen ders kaydı yok · ${onayli}/${H.danisanlar.length} danışanın kaydı onaylı.</p>`}
+      </section>`;
+  }
+
+  function kayitOnaySayfa() {
+    const d = H.kayitDonemi;
+    if (!H.danisanlar.length || !d) {
+      $('#icerik').innerHTML = `<section class="kart panel"><p class="bos"><i class="fa-solid fa-list-check fa-2x"></i><br>${!d ? 'Şu an açık bir ders kayıt dönemi yok.'
+        : 'Danışmanı olduğunuz öğrenci bulunmuyor.<br><small>Ders kayıtlarını öğrencinin danışmanı onaylar.</small>'}</p></section>`;
+      return;
+    }
+    // yeniden çizimde yazılmakta olan notlar kaybolmasın
+    const notlar = Object.fromEntries($$('[data-kayit-form]').map((f) => [f.dataset.kayitForm, f.not.value]));
+    const say = Object.fromEntries(Object.entries(KAYIT_FILTRELER).map(([f, fn]) => [f, H.danisanlar.filter((o) => fn(o, talepOf(o.id))).length]));
+    const liste = H.danisanlar.filter((o) => KAYIT_FILTRELER[H.kayitFiltre](o, talepOf(o.id)));
+    const onayli = H.talepler.filter((t) => t.durum === 'Onaylandı').length;
+    let govde;
+    if (H.kayitFiltre === 'Göndermeyen') {
+      govde = liste.length ? `<div class="mini-liste kayit-gondermeyen">${liste.map((o) => {
+        const t = talepOf(o.id);
+        const gitti = H.hatirlatilan.has(o.id);
+        return `<div class="mini-satir">
+          <span class="avatar kucuk">${esc(basHarf(o))}</span>
+          <span class="ms-metin"><b>${esc(adSoyad(o))}</b><small>${esc(o.ogrenci_no)} · ${t ? `Taslakta ${t.dersler.length} ders, ${t.akts} AKTS` : 'Henüz ders seçmedi'}</small></span>
+          <button class="btn cerceve kucuk" data-hatirlat="${o.id}" ${gitti ? 'disabled' : ''}><i class="fa-regular ${gitti ? 'fa-circle-check' : 'fa-bell'}"></i> ${gitti ? 'Hatırlatıldı' : 'Hatırlat'}</button>
+        </div>`;
+      }).join('')}</div>` : '<p class="bos"><i class="fa-regular fa-circle-check fa-2x"></i><br>Tüm danışanlarınız ders kaydını gönderdi.</p>';
+    } else {
+      const siraliTalepler = liste.map((o) => talepOf(o.id))
+        .sort((a, b) => new Date(a.gonderim_tarihi || 0) - new Date(b.gonderim_tarihi || 0));
+      govde = `<div class="itiraz-liste kademeli">${siraliTalepler.map(kayitKarti).join('')
+        || `<p class="bos"><i class="fa-regular fa-circle-check fa-2x"></i><br>${H.kayitFiltre === 'Bekleyen' ? 'Onay bekleyen ders kaydı yok.' : 'Bu filtrede kayıt yok.'}</p>`}</div>`;
+    }
+    $('#icerik').innerHTML = `
+      <section class="kart panel">
+        <div class="panel-baslik">
+          <h2><span class="ikon-kutu"><i class="fa-solid fa-list-check"></i></span> Ders Kaydı Onayı</h2>
+          <div class="filtreler">${Object.keys(KAYIT_FILTRELER).map((f) => `<button data-kayit-filtre="${f}" class="${f === H.kayitFiltre ? 'aktif' : ''}">${f} <small>${say[f]}</small></button>`).join('')}</div>
+        </div>
+        <div class="dkr-bilgi">
+          <span><i class="fa-regular fa-calendar"></i> <b>${esc(d.donem)}</b></span>
+          <span><i class="fa-regular fa-clock"></i> Kayıt: ${fmtTarih(d.baslangic, { saat: false })} – ${fmtTarih(d.bitis, { saat: false })}</span>
+          <span><i class="fa-solid fa-scale-balanced"></i> Dönem yükü: ${d.min_akts}–${d.max_akts} AKTS</span>
+          <span><i class="fa-solid fa-user-check"></i> ${onayli}/${H.danisanlar.length} danışan onaylı</span>
+        </div>
+        <p class="soluk" style="margin:0 0 16px;font-size:13.5px"><i class="fa-solid fa-circle-info"></i> Onayladığınızda ya da düzeltmeye gönderdiğinizde öğrenciye danışmanlık sohbetinden otomatik bilgi mesajı gider. Geri gönderirken ne düzeltmesi gerektiğini yazın.</p>
+        ${govde}
+      </section>`;
+    Object.entries(notlar).forEach(([id, v]) => { const f = $(`[data-kayit-form="${id}"]`); if (f && v) f.not.value = v; });
+  }
+
+  function kayitKarti(t) {
+    const o = t.ogrenci, d = H.kayitDonemi;
+    const ds = U.KAYIT_DURUM[t.durum];
+    const bek = t.durum === 'Onay Bekliyor';
+    const cak = U.cakismalar(t.dersler);
+    const cakisan = new Set(cak.flatMap(({ a, b }) => [a.id, b.id]));
+    const aktsIyi = t.akts >= d.min_akts && t.akts <= d.max_akts;
+    const secmeliSay = t.dersler.filter((x) => x.secmeli).length;
+    return `
+      <article class="itiraz-kart kayit-kart ${bek ? 'bekliyor' : ''}">
+        <div class="ik-ust">
+          <span class="avatar kucuk">${esc(basHarf(o))}</span>
+          <div class="ik-kim"><b>${esc(adSoyad(o))}</b> <span class="soluk">· ${esc(o.ogrenci_no)}</span><br>
+            <span class="soluk">${esc(o.bolum?.ad || '')} · Gönderim: ${fmtTarih(t.gonderim_tarihi)}</span></div>
+          <div class="ik-not"><small>Toplam</small><b class="${aktsIyi ? '' : 'dusuk'}">${t.akts}</b><small>AKTS</small></div>
+          <span class="rozet ${ds.renk}"><i class="${ds.ikon}"></i> ${ds.metin}</span>
+        </div>
+        <div class="tablo-sar"><table class="tablo kayit-tablo">
+          <thead><tr><th>Ders</th><th>Gün / Saat</th><th>AKTS</th></tr></thead>
+          <tbody>${t.dersler.map((x) => `<tr class="${cakisan.has(x.id) ? 'cakisiyor' : ''}">
+            <td><b>${esc(x.kod)}</b> ${esc(x.ad)} ${x.secmeli ? '<span class="rozet mor">Seçmeli</span>' : ''}<small class="kk-saat">${esc(U.oturumMetni(x))}</small></td>
+            <td class="soluk">${esc(U.oturumMetni(x))}</td><td>${x.akts}</td></tr>`).join('')}</tbody>
+        </table></div>
+        <div class="kk-kontrol">
+          <span class="${aktsIyi ? 'iyi' : 'kotu'}"><i class="fa-solid ${aktsIyi ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i> ${t.akts} AKTS (${d.min_akts}–${d.max_akts})</span>
+          <span class="${cak.length ? 'kotu' : 'iyi'}"><i class="fa-solid ${cak.length ? 'fa-triangle-exclamation' : 'fa-circle-check'}"></i> ${cak.length ? `Çakışma: ${cak.map(({ a, b }) => `${esc(a.kod)}–${esc(b.kod)}`).join(', ')}` : 'Saat çakışması yok'}</span>
+          <span><i class="fa-solid fa-layer-group"></i> ${t.dersler.length} ders · ${secmeliSay} seçmeli · ${t.kredi} kredi</span>
+        </div>
+        ${bek ? `
+          <form class="ik-form" data-kayit-form="${t.id}">
+            <textarea class="girdi" name="not" maxlength="1000" placeholder="Öğrenciye not (onaylarken isteğe bağlı, geri gönderirken zorunlu)" aria-label="Öğrenciye not"></textarea>
+            <div class="ik-alt">
+              <button type="button" class="btn cerceve kucuk" data-kayit-karar="ret"><i class="fa-solid fa-rotate-left"></i> Düzeltmeye Gönder</button>
+              <button type="button" class="btn birincil kucuk" data-kayit-karar="onay"><i class="fa-solid fa-check"></i> Onayla</button>
+            </div>
+          </form>`
+        : `<div class="ik-sonuc ${t.durum === 'Onaylandı' ? 'yesil' : 'kirmizi'}"><i class="fa-solid ${t.durum === 'Onaylandı' ? 'fa-circle-check' : 'fa-rotate-left'}"></i>
+            <span>${t.durum === 'Onaylandı' ? 'Onaylandı' : 'Düzeltme için geri gönderildi'}${t.karar_tarihi ? ' · ' + fmtTarih(t.karar_tarihi) : ''}${t.danisman_notu ? `<br><span class="soluk">Notunuz: ${esc(t.danisman_notu)}</span>` : ''}</span>
+            ${t.durum === 'Onaylandı' ? `<button type="button" class="link-btn kk-geri-al" data-kayit-geri-al="${t.id}">Onayı geri al</button>` : ''}</div>`}
+      </article>`;
+  }
+
+  async function kayitKarar(btn) {
+    const form = btn.closest('[data-kayit-form]');
+    const id = +form.dataset.kayitForm;
+    const t = H.talepler.find((x) => x.id === id);
+    if (!t) return;
+    const onay = btn.dataset.kayitKarar === 'onay';
+    const not = form.not.value.trim();
+    if (!onay && !not) {
+      const g = form.not;
+      g.classList.remove('salla'); void g.offsetWidth; g.classList.add('salla'); g.focus();
+      return toast('Geri gönderirken öğrenciye ne düzeltmesi gerektiğini yazın.', 'hata');
+    }
+    const ok = await onayla({
+      baslik: onay ? 'Ders kaydını onayla' : 'Düzeltmeye gönder', ikon: onay ? 'fa-solid fa-check' : 'fa-solid fa-rotate-left',
+      evet: onay ? 'Onayla' : 'Geri gönder', tehlike: !onay,
+      mesaj: `<p style="margin-top:0"><b>${esc(adSoyad(t.ogrenci))}</b> · ${t.dersler.length} ders, ${t.akts} AKTS</p>
+        <p class="soluk" style="margin-bottom:0">${onay ? 'Kayıt kesinleşir ve' : 'Kayıt öğrenciye geri döner,'} öğrenciye danışmanlık sohbetinden bilgi mesajı gider.</p>`,
+    });
+    if (!ok) return;
+    $$('button, textarea', form).forEach((b) => (b.disabled = true));
+    const { error } = await sb.rpc('ders_kaydi_karar', { p_talep_id: id, p_onay: onay, p_not: not || null });
+    if (error) {
+      $$('button, textarea', form).forEach((b) => (b.disabled = false));
+      return toast(supabaseHata(error), 'hata');
+    }
+    form.not.value = '';
+    await kayitlariTazele();
+    toast(onay ? `${t.ogrenci.ad} adlı öğrencinin ders kaydı onaylandı.` : 'Ders kaydı düzeltme için öğrenciye geri gönderildi.');
+  }
+
+  async function kayitOnayKaldir(id) {
+    const t = H.talepler.find((x) => x.id === id);
+    if (!t) return;
+    const ok = await onayla({
+      baslik: 'Onayı geri al', ikon: 'fa-solid fa-rotate-left', evet: 'Onayı geri al', tehlike: true,
+      mesaj: `<p style="margin:0"><b>${esc(adSoyad(t.ogrenci))}</b> adlı öğrencinin kaydı yeniden "onay bekliyor" durumuna döner.</p>`,
+    });
+    if (!ok) return;
+    const { error } = await sb.rpc('ders_kaydi_onay_kaldir', { p_talep_id: id });
+    if (error) return toast(supabaseHata(error), 'hata');
+    H.kayitFiltre = 'Bekleyen';
+    await kayitlariTazele();
+    toast('Onay geri alındı; kayıt yeniden onay bekliyor.');
+  }
+
+  async function hatirlat(btn) {
+    const o = danisan(+btn.dataset.hatirlat);
+    const d = H.kayitDonemi;
+    if (!o || !d) return;
+    btn.disabled = true;
+    const metin = `Merhaba ${o.ad}, ${d.donem} ders kaydını henüz onayıma göndermedin. Son gün ${fmtTarih(d.bitis, { saat: false })}. "Ders Kaydı" sekmesinden seçmeli derslerini ekleyip gönderebilirsin.`;
+    const { data, error } = await sb.from('mesajlar').insert({ ogrenci_id: o.id, gonderen: 'danisman', icerik: metin }).select().single();
+    if (error) { btn.disabled = false; return toast(supabaseHata(error, 'Hatırlatma gönderilemedi.'), 'hata'); }
+    mesajEkle(data);
+    H.hatirlatilan.add(o.id);
+    btn.innerHTML = '<i class="fa-regular fa-circle-check"></i> Hatırlatıldı';
+    toast(`${o.ad} ${trUp(o.soyad)} adlı öğrenciye hatırlatma mesajı gönderildi.`);
+  }
+
+  async function kayitlariTazele() {
+    try { await kayitTalepleriYukle(); } catch (e) { console.error(e); }
+    rozetleriGuncelle();
+    if (U.sekme() === 'kayitonay') kayitOnaySayfa();
+  }
+
+  // Öğrenci kaydını gönderince / geri çekince (Realtime) liste yenilenir
+  let kayitZamanlayici = null;
+  const kayitImzasi = () => H.talepler.map((t) => `${t.id}:${t.durum}:${t.akts}`).sort().join('|');
+  function kayitTalebiDegisti() {
+    clearTimeout(kayitZamanlayici);
+    kayitZamanlayici = setTimeout(async () => {
+      if (!H.hoca) return;
+      const once = kayitImzasi();
+      const oncekiBekleyen = new Set(bekleyenKayitlar().map((t) => t.id));
+      try { await kayitTalepleriYukle(); } catch { return; }
+      if (kayitImzasi() === once) return;
+      bekleyenKayitlar().filter((t) => !oncekiBekleyen.has(t.id))
+        .forEach((t) => toast(`${t.ogrenci.ad} ${trUp(t.ogrenci.soyad)} ders kaydını onayınıza gönderdi.`));
+      rozetleriGuncelle();
+      if (U.sekme() === 'kayitonay') kayitOnaySayfa();
+      else if (U.sekme() === 'ana') anaSayfa();
+    }, 400);
+  }
+
+  /* =========================================================
      DANIŞMANLIK (Realtime sohbet)
      ========================================================= */
   const sonMesaj = (id) => { for (let i = H.mesajlar.length - 1; i >= 0; i--) if (H.mesajlar[i].ogrenci_id === id) return H.mesajlar[i]; return null; };
@@ -839,6 +1072,7 @@ window.HocaModulu = function (U) {
         if (U.sekme() === 'danismanlik') listeyiCiz();
         rozetleriGuncelle();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'ders_kayit_talepleri' }, kayitTalebiDegisti)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'not_itirazlari' }, async () => {
         try { await itirazlariYukle(); } catch { return; }
         hero();
@@ -854,7 +1088,10 @@ window.HocaModulu = function (U) {
 
   function temizle() {
     kanalKapat();
-    Object.assign(H, { hoca: null, dersler: [], danisanlar: [], itirazlar: [], mesajlar: [], seciliDers: null, seciliDanisan: null, arama: '', danisanArama: '', itirazFiltre: 'Bekleyen' });
+    clearTimeout(kayitZamanlayici);
+    Object.assign(H, { hoca: null, dersler: [], danisanlar: [], itirazlar: [], mesajlar: [], seciliDers: null, seciliDanisan: null, arama: '', danisanArama: '', itirazFiltre: 'Bekleyen',
+      kayitDonemi: null, talepler: [], mufredat: new Map(), kayitFiltre: 'Bekleyen' });
+    H.hatirlatilan.clear();
     H.degisiklik.clear();
     H.sonKaydedilen.clear();
   }
@@ -870,6 +1107,14 @@ window.HocaModulu = function (U) {
     if (f) { H.itirazFiltre = f.dataset.itirazFiltre; itirazlarSayfa(); U.animasyonlar($('#icerik')); return true; }
     const kr = t.closest('[data-karar]');
     if (kr) { karar(kr); return true; }
+    const kf = t.closest('[data-kayit-filtre]');
+    if (kf) { H.kayitFiltre = kf.dataset.kayitFiltre; kayitOnaySayfa(); U.animasyonlar($('#icerik')); return true; }
+    const kk = t.closest('[data-kayit-karar]');
+    if (kk) { kayitKarar(kk); return true; }
+    const kg = t.closest('[data-kayit-geri-al]');
+    if (kg) { kayitOnayKaldir(+kg.dataset.kayitGeriAl); return true; }
+    const ht = t.closest('[data-hatirlat]');
+    if (ht) { hatirlat(ht); return true; }
     const dn = t.closest('[data-danisan]');
     if (dn) { danisanSec(+dn.dataset.danisan); return true; }
     if (t.closest('[data-dn-geri]')) { $('#dn-duzen')?.classList.remove('sohbet-acik'); return true; }
@@ -915,7 +1160,7 @@ window.HocaModulu = function (U) {
   };
 
   const kisayollar = `
-    <li><kbd>1</kbd>–<kbd>6</kbd><div>Sekmeler arasında geçiş</div></li>
+    <li><kbd>1</kbd>–<kbd>7</kbd><div>Sekmeler arasında geçiş</div></li>
     <li><kbd>Enter</kbd> <kbd>↑</kbd> <kbd>↓</kbd><div>Not girişinde hücreler arası geçiş</div></li>
     <li><kbd>Esc</kbd><div>Hücreyi kayıtlı notuna döndür / pencereyi kapat</div></li>
     <li><kbd>Ctrl</kbd>+<kbd>S</kbd><div>Notları kaydet</div></li>
@@ -924,7 +1169,7 @@ window.HocaModulu = function (U) {
 
   return {
     SEKMELER, sistemAdi: 'Akademik Bilgi Sistemi', sohbetSekmesi: 'danismanlik',
-    sayfalar: { ana: anaSayfa, notgiris: notGirisSayfa, itirazlar: itirazlarSayfa, danismanlik: danismanlikSayfa, duyurular: () => U.duyurularSayfa(), program: programSayfa },
+    sayfalar: { ana: anaSayfa, notgiris: notGirisSayfa, itirazlar: itirazlarSayfa, danismanlik: danismanlikSayfa, kayitonay: kayitOnaySayfa, duyurular: () => U.duyurularSayfa(), program: programSayfa },
     yukle, hero, kanalAc, temizle, tikla, tus, islemler, kisayollar,
     kaydedilmemis: () => H.degisiklik.size > 0,
     degisiklikVarsaSor,

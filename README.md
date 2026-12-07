@@ -101,7 +101,8 @@ Bir kullanıcı "Parola Değiştir" ekranından şifresini değiştirirse, o hes
 | Sohbet | Danışmanla **Supabase Realtime** üzerinden canlı sohbet |
 | Not İtiraz | Nota itiraz gönderme, durumunu ve öğretim üyesinin yanıtını takip |
 | Canlı not güncellemesi | Öğretim üyesi not girince öğrencinin ekranı kendiliğinden yenilenir ve bildirim çıkar |
-| Diğer | Duyurular, Kayıt Onay, Ders Seçme, İletişim Güncelle, Parola Değiştir, Yemek Menüsü, Kart Para Yükleme (demo), Kütüphane, Wi-Fi, Öğrenci Belgesi |
+| **Ders Kaydı** | 2026-2027 Bahar dönemi ders seçimi. Zorunlu dersler kilitli gelir, seçmeliler eklenir. Canlı AKTS çubuğu (30–35 AKTS), saat çakışması ve kontenjan uyarıları, haftalık görünüm. Seçimler taslak olarak otomatik kaydedilir; hazır olunca **danışman onayına gönderilir**, gerekirse onaydan geri çekilir. Danışman onaylayınca ya da düzeltme isteyince ekran canlı güncellenir. Altında yürüyen dönemin onaylı kaydı durur |
+| Diğer | Duyurular, İletişim Güncelle, Parola Değiştir, Yemek Menüsü, Kart Para Yükleme (demo), Kütüphane, Wi-Fi, Öğrenci Belgesi |
 
 **Öğretim üyesi ekranları**
 | Ekran | Açıklama |
@@ -110,6 +111,7 @@ Bir kullanıcı "Parola Değiştir" ekranından şifresini değiştirirse, o hes
 | **Not Girişi** | Öğrenci × sınav tablosu. Notu yazınca satır ortalaması, harf notu, sınıf ortalaması ve not dağılımı anında güncellenir. `GM` = girmedi, kutuyu boşaltmak notu siler. `Enter` / ok tuşlarıyla hücreler arası gezinme, `Esc` hücreyi geri alır, `Ctrl+S` kaydeder. Kaydetmeden önce özet onayı; kaydedilmemiş değişiklik varken sekme değiştirme ya da sayfadan çıkma uyarısı. Öğrenci arama, CSV indirme, yazdırma |
 | **İtirazlar** | Bekleyen / sonuçlanan itirazlar. Kabul ederken yeni not yazılırsa öğrencinin notu da güncellenir; yanıt öğrenciye gösterilir |
 | **Danışmanlık** | Danışmanı olduğu öğrencilerle canlı sohbet, okunmamış mesaj sayacı, hazır yanıtlar, öğrencinin iletişim bilgileri ve ders bazında anlık ortalama / devamsızlık özeti |
+| **Kayıt Onay** | Danışanların ders kayıtları: Bekleyen / Onaylanan / Geri Gönderilen / Göndermeyen. Her kayıtta dersler, AKTS ve saat çakışması kontrolü. **Onayla** ya da notla **Düzeltmeye Gönder**; onayı geri alma. Karar öğrenciye sohbetten otomatik bildirilir. Kaydını göndermeyen öğrenciye tek tıkla hatırlatma. Yeni gönderimler canlı bildirim ve sekme rozetiyle gelir |
 | Ders Programı, Duyurular | Haftalık ders programı ve duyurular |
 | Sınıf Listesi | Dersin öğrenci listesini ve notlarını CSV olarak indirme |
 
@@ -125,8 +127,8 @@ Proje: **banu-ubys** (`https://xuksvjqcnofgbmvqtfrr.supabase.co`). Migration'lar
 | `bolumler` | 5 bölüm ve fakülteleri (YBS dahil) | 5 |
 | `ogretim_uyeleri` | Öğretim üyeleri ve danışmanlar (`auth_id` ile Supabase Auth'a bağlı) | 19 |
 | `ogrenciler` | Öğrenciler (`auth_id` ile Supabase Auth'a bağlı) | 50 |
-| `dersler` | 1. sınıf güz dersleri: kredi, AKTS, öğretim türü (uzaktan / yüz yüze) | 28 |
-| `ders_saatleri` | Derslerin haftalık oturumları (bir ders haftada birden fazla saatte olabilir) | 32 |
+| `dersler` | 1. sınıf güz dersleri ve bahar dönemi açılan dersler: kredi, AKTS, öğretim türü (uzaktan / yüz yüze), seçmeliler için kontenjan | 28 + 45 |
+| `ders_saatleri` | Derslerin haftalık oturumları (bir ders haftada birden fazla saatte olabilir) | 79 |
 | `kayitlar` | Öğrenci–ders kaydı ve devamsızlık | 300 |
 | `sinavlar` | Ara sınav, kısa sınav, final: ağırlık, sınav ve ilan tarihi | 66 |
 | `notlar` | Sınav notları (GM = girmedi) | 520 |
@@ -135,7 +137,11 @@ Proje: **banu-ubys** (`https://xuksvjqcnofgbmvqtfrr.supabase.co`). Migration'lar
 | `bakiyeler` | Her öğrencinin güncel kampüs kart bakiyesi | 50 |
 | `kart_hareketleri` | Kart hareket geçmişi (tutar, açıklama, işlem sonrası kalan bakiye) | – |
 | `yemek_menusu` | BANÜ'nün gerçek Aralık 2026 menüsü: günde 6 kalem ve kalorileri (`yemekler` jsonb), toplam kalori, öğün ücreti (55 ₺) | 23 |
-| `duyurular` | Duyurular | 8 |
+| `duyurular` | Duyurular | 9 |
+| `kayit_donemleri` | Ders kayıt dönemi: tarih aralığı, en az / en çok AKTS (2026-2027 Bahar: 1 Aralık 2026 – 19 Şubat 2027, 30–35 AKTS) | 1 |
+| `mufredat` | Bölüm müfredatı: hangi bölüm hangi dersi zorunlu / seçmeli alır | 51 |
+| `ders_kayit_talepleri` | Öğrencinin dönemlik ders kaydı: Taslak → Onay Bekliyor → Onaylandı / Reddedildi, danışman notu, tarihler | – |
+| `ders_kayit_secimleri` | Kayıt talebindeki dersler | – |
 
 Kullanıcının rolü Supabase Auth'ta `app_metadata.rol` alanında tutulur (`ogrenci` / `hoca`). Bu alanı kullanıcı kendisi değiştiremez.
 
@@ -149,10 +155,15 @@ Kullanıcının rolü Supabase Auth'ta `app_metadata.rol` alanında tutulur (`og
 - `benim_siralamam()`: GNO, kazanılan AKTS, bölüm sıralaması
 - `ders_istatistikleri()`: sınıf ortalaması, en düşük / en yüksek not, yüzdelik dilim, 10'luk dağılım
 - `iletisim_guncelle(p_telefon, p_sehir)`
+- `ders_kaydi_kaydet(p_dersler smallint[], p_gonder boolean)`: ders seçimini taslak kaydeder ya da danışman onayına gönderir. Kayıt döneminin açık olduğunu, derslerin öğrencinin bölüm müfredatında olduğunu ve zorunlu derslerin bırakılmadığını; gönderirken ayrıca AKTS aralığını, saat çakışmasını ve kontenjanı kontrol eder
+- `ders_kaydi_geri_cek()`: onay bekleyen kaydı taslağa döndürür
+- `ders_dolulugu(p_donem)`: derslerin dolu kontenjanı (onay bekleyen + onaylı kayıtlar yer tutar)
 
 Öğretim üyesi için:
 - `notlari_kaydet(p_notlar jsonb)`: toplu not girişi / düzeltme / silme. Her not için dersin o öğretim üyesine ait olduğunu ve notun 0–100 arasında olduğunu kontrol eder. Bir sınava ilk not girildiğinde sınav **ilan edilmiş** sayılır.
 - `itiraz_sonuclandir(p_itiraz_id, p_kabul, p_yanit, p_yeni_puan)`: itirazı kabul / ret eder, istenirse notu günceller.
+- `ders_kaydi_karar(p_talep_id, p_onay, p_not)`: danışmanı olduğu öğrencinin onay bekleyen kaydını onaylar ya da (not yazmak zorunlu) düzeltmeye gönderir; öğrenciye sohbetten bilgi mesajı düşer.
+- `ders_kaydi_onay_kaldir(p_talep_id)`: onaylı kaydı yeniden "onay bekliyor" durumuna alır.
 
 Tablolara ayrıca `supabase-js` ile doğrudan REST üzerinden erişilir (ör. `from('kayitlar').select('..., ders:dersler(..., sinavlar(*)), notlar(*)')`).
 
@@ -173,12 +184,19 @@ select bakiye_eksilt(55, '202601001', 'Yemekhane - Öğle yemeği'); -- 55 ₺ d
 - Öğrenci uygulamadan yalnızca kendi kartına 10–1000 ₺ yükleyebilir (`bakiye_yukselt(p_tutar)`), başkasının bakiyesini göremez ve değiştiremez.
 - Bakiye değişince öğrencinin ekranı canlı güncellenir.
 
-Realtime: `bakiyeler`, `mesajlar`, `notlar` ve `not_itirazlari` tablolarındaki değişiklikler ekranlara canlı yansır.
+Realtime: `bakiyeler`, `mesajlar`, `notlar`, `not_itirazlari` ve `ders_kayit_talepleri` tablolarındaki değişiklikler ekranlara canlı yansır.
+
+### Ders kaydı (demo verisi)
+- Her bölümün bahar müfredatında zorunlu dersler toplam 26 AKTS, 4 seçmeli ders (4'er AKTS) vardır; dönem yükü 30–35 AKTS olmalıdır.
+- Seçmelilerden birinin kontenjanı doludur, birinde son 1 yer kalmıştır, biri de zorunlu bir dersle aynı saattedir (çakışma kontrolünü denemek için).
+- Her bölümün 002–007 numaralı öğrencileri kaydını göndermiş (bir kısmı onaylı), 008 taslakta, 010'un kaydı danışmanı tarafından düzeltmeye gönderilmiştir. **001 ve 009 numaralı öğrencilerin kaydı boştur**; akışı baştan denemek için örneğin `202601001` (danışmanı Prof. Dr. Selim KARAKAYA) ile girilebilir.
+- Bir öğrencinin kaydını sıfırlamak için SQL Editor'de: `delete from ders_kayit_talepleri where ogrenci_id = (select id from ogrenciler where ogrenci_no = '202601001');`
 
 ### Güvenlik
 - Tüm tablolarda **RLS (Row Level Security)** açıktır.
 - Öğrenci yalnızca kendi kaydını, notlarını, mesajlarını ve kart hareketlerini görür; not değiştiremez, başkası adına mesaj yazamaz.
 - Öğretim üyesi yalnızca **kendi derslerindeki** ve **danışmanı olduğu** öğrencileri görür. Notları tabloya doğrudan yazamaz; yalnızca `notlari_kaydet` fonksiyonuyla ve sadece kendi derslerinin sınavlarına not girebilir. Yalnızca kendi derslerine gelen itirazları sonuçlandırabilir, yalnızca danışmanı olduğu öğrencilere mesaj yazabilir.
+- Ders kayıt tablolarına kimse doğrudan yazamaz. Öğrenci yalnızca kendi kaydını görür ve fonksiyonlarla değiştirir; danışman yalnızca kendi danışanlarının kayıtlarını görür ve onaylar. Kontenjan, aynı anda gönderen öğrenciler için satır kilidiyle korunur.
 - Sınıf ortalamaları öğrenciye başkalarının notları gösterilmeden yalnızca toplu istatistik olarak döner.
 - Tarayıcıdaki `publishable` anahtar herkese açık olacak şekilde tasarlanmıştır; verileri koruyan şey RLS kurallarıdır.
 - Not: Supabase güvenlik danışmanı "Leaked Password Protection" özelliğinin kapalı olduğunu bildiriyor. İstenirse panelde **Authentication → Settings** altından açılabilir (bu özellik ücretli planlarda bulunabilir).
