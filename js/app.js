@@ -244,6 +244,94 @@
     if (e.getModifierState) $('#capslock').hidden = !e.getModifierState('CapsLock');
   }));
 
+  /* ---------- Şifremi unuttum: e-postaya sıfırlama bağlantısı ---------- */
+  const SIFRE_YENILE = 'sifre-yenile';
+  const parolaHatasi = (p1, p2) => {
+    if (p1.length < 8 || !/[a-zA-ZğüşöçıİĞÜŞÖÇ]/.test(p1) || !/\d/.test(p1)) return 'Parola en az 8 karakter olmalı ve harf ile rakam içermelidir.';
+    if (p1 !== p2) return 'Parolalar eşleşmiyor.';
+    return '';
+  };
+  // Giriş formundaki gibi: "2210..." → öğrenci e-postası, "ad.soyad" → kurumsal e-posta
+  function epostaDuzenle(ham) {
+    const m = GIRIS[girisRol];
+    let e = ham.trim();
+    e = girisRol === 'hoca' ? asciiYap(e) : e.toLowerCase();
+    if (e && !e.includes('@')) e += m.uzanti;
+    return e;
+  }
+  $('#sifremi-unuttum').addEventListener('click', () => {
+    const m = GIRIS[girisRol];
+    const g = modalAc('Şifremi Unuttum', 'fa-solid fa-key', `
+      <form id="f-unuttum" novalidate>
+        <p class="soluk sifirla-not">${girisRol === 'hoca' ? 'Kurumsal e-posta adresinizi' : 'Öğrenci e-postanı ya da numaranı'} yaz; kayıtlıysa şifre yenileme bağlantısı gönderilir.</p>
+        <label class="alan"><span>${esc(m.etiket)}</span><div class="girdi"><i class="fa-regular fa-envelope"></i>
+          <input name="eposta" type="text" autocomplete="username" placeholder="${esc(m.yer)}" value="${esc($('#g-eposta').value.trim())}" required></div></label>
+        <div class="hata" id="unuttum-hata" hidden></div>
+        <div class="basari" id="unuttum-tamam" hidden></div>
+        <button class="btn birincil genis"><i class="fa-solid fa-paper-plane"></i> Bağlantı Gönder</button>
+      </form>`);
+    const f = $('#f-unuttum', g);
+    setTimeout(() => f.eposta.focus(), 50);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const h = $('#unuttum-hata', g), ok = $('#unuttum-tamam', g);
+      h.hidden = true; ok.hidden = true;
+      const eposta = epostaDuzenle(f.eposta.value);
+      if (!eposta) { h.textContent = 'E-posta adresini yaz.'; h.hidden = false; return; }
+      if (!eposta.endsWith(m.uzanti) || !/^[^@\s]+@[^@\s]+$/.test(eposta)) { h.textContent = `Lütfen ${m.uzanti} uzantılı bir adres yaz.`; h.hidden = false; return; }
+      const btn = $('button', f); btn.disabled = true;
+      const { error } = await sb.auth.resetPasswordForEmail(eposta, { redirectTo: `${location.origin}${location.pathname}?${SIFRE_YENILE}=1` });
+      btn.disabled = false;
+      if (error && /rate|too many|429|seconds/i.test(error.message + error.status)) {
+        h.textContent = 'Çok sık deneme yapıldı. Lütfen birkaç dakika sonra tekrar dene.'; h.hidden = false; return;
+      }
+      // Hesabın var olup olmadığı belli edilmez (kullanıcı adı taraması engellenir)
+      ok.innerHTML = `<i class="fa-solid fa-circle-check"></i> <b>${esc(eposta)}</b> sistemde kayıtlıysa şifre yenileme bağlantısı gönderildi. Gelen kutunu (ve gereksiz klasörünü) kontrol et.`;
+      ok.hidden = false;
+      btn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> Tekrar Gönder';
+    };
+  });
+
+  // E-postadaki bağlantıyla dönülünce: yeni şifre belirlenir, ardından panel açılır
+  function yeniSifreGoster(session) {
+    $('#yukleniyor').hidden = true;
+    $('#giris').hidden = false;
+    let tamam = false;
+    const g = modalAc('Yeni Şifre Belirle', 'fa-solid fa-lock', `
+      <form id="f-yeni-sifre">
+        <p class="soluk sifirla-not"><b>${esc(session.user.email)}</b> hesabı için yeni şifreni belirle.</p>
+        <label class="alan"><span>Yeni Şifre</span><div class="girdi"><i class="fa-solid fa-key"></i><input type="password" name="p1" minlength="8" autocomplete="new-password" required></div>
+          <small class="soluk">En az 8 karakter; harf ve rakam içermeli.</small></label>
+        <label class="alan"><span>Yeni Şifre (tekrar)</span><div class="girdi"><i class="fa-solid fa-key"></i><input type="password" name="p2" autocomplete="new-password" required></div></label>
+        <div class="hata" id="yeni-sifre-hata" hidden></div>
+        <button class="btn birincil genis">Şifreyi Kaydet ve Giriş Yap</button>
+      </form>`);
+    const arka = g.closest('.modal-arka');
+    // Şifre belirlenmeden pencere kapatılırsa kurtarma oturumu kapatılır
+    arka._kapaninca = () => { if (!tamam) sb.auth.signOut().finally(() => { girisGoster(); girisHata('Şifre değiştirilmedi. Yeni bir bağlantı isteyebilirsin.'); }); };
+    const f = $('#f-yeni-sifre', g);
+    setTimeout(() => f.p1.focus(), 50);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const h = $('#yeni-sifre-hata', g);
+      const hata = parolaHatasi(f.p1.value, f.p2.value);
+      if (hata) { h.textContent = hata; h.hidden = false; return; }
+      const btn = $('button', f); btn.disabled = true;
+      const { error } = await sb.auth.updateUser({ password: f.p1.value });
+      btn.disabled = false;
+      if (error) {
+        h.textContent = /same|different/i.test(error.message) ? 'Yeni şifre eskisiyle aynı olamaz.' : supabaseHata(error, 'Şifre güncellenemedi.');
+        h.hidden = false; return;
+      }
+      tamam = true;
+      modalKapat(true);
+      history.replaceState(null, '', location.pathname);
+      girisRolSec(session.user.app_metadata?.rol === 'hoca' ? 'hoca' : 'ogrenci', false);
+      toast('Şifren güncellendi. Hoş geldin!');
+      await paneliAc(session);
+    };
+  }
+
   async function cikisYap() {
     if (S.rol === 'hoca' && !(await HOCA.degisiklikVarsaSor())) return;
     await sb.auth.signOut();
@@ -287,9 +375,32 @@
   }
 
   async function duyurulariYukle() {
-    const { data, error } = await sb.from('duyurular').select('*').order('tarih', { ascending: false });
+    const { data, error } = await sb.from('duyurular')
+      .select('*, yazar:ogretim_uyeleri(unvan, ad, soyad), ders:dersler(kod, ad)')
+      .order('tarih', { ascending: false }).order('id', { ascending: false });
     if (error) throw error;
     S.duyurular = data;
+  }
+
+  // Yeni / silinen duyuru (Realtime): liste yeniden çekilir, açık ekran tazelenir
+  let duyuruZamanlayici = null;
+  function duyuruDegisti(p) {
+    clearTimeout(duyuruZamanlayici);
+    duyuruZamanlayici = setTimeout(async () => {
+      const onceki = new Set(S.duyurular.map((d) => d.id));
+      try { await duyurulariYukle(); } catch { return; }
+      duyurulariTazele();
+      if (p?.eventType !== 'INSERT') return;
+      const yeni = S.duyurular.find((d) => !onceki.has(d.id));
+      if (yeni && !(S.rol === 'hoca' && yeni.yazar_id === HOCA.hocaId())) {
+        toast(`Yeni duyuru${yeni.ders ? ' · ' + yeni.ders.kod : ''}: ${yeni.baslik}`);
+      }
+    }, 250);
+  }
+  function duyurulariTazele() {
+    if (S.sekme === 'duyurular') { duyurularSayfa(); return; }
+    const liste = $('#ana-duyurular');
+    if (liste) liste.innerHTML = duyuruListeHtml(+liste.dataset.adet);
   }
 
   const kayitlarSorgu = () => sb.from('kayitlar')
@@ -538,18 +649,81 @@
       <section class="kart panel">
         <div class="panel-baslik">
           <h2><span class="ikon-kutu"><i class="fa-solid fa-bullhorn"></i></span> Duyurular</h2>
-          <button class="link-btn" data-sekme="duyurular">Tüm Duyurular →</button>
+          <div class="duyuru-arac">
+            ${S.rol === 'hoca' ? '<button class="btn cerceve kucuk" data-duyuru-yayinla><i class="fa-solid fa-plus"></i> Yayınla</button>' : ''}
+            <button class="link-btn" data-sekme="duyurular">Tüm Duyurular →</button>
+          </div>
         </div>
-        <div class="duyuru-liste">${S.duyurular.slice(0, adet).map(duyuruSatir).join('') || '<p class="bos kucuk">Duyuru yok.</p>'}</div>
+        <div class="duyuru-liste" id="ana-duyurular" data-adet="${adet}">${duyuruListeHtml(adet)}</div>
       </section>`;
   }
+  const duyuruListeHtml = (adet) => S.duyurular.slice(0, adet).map(duyuruSatir).join('') || '<p class="bos kucuk">Duyuru yok.</p>';
+  const benimDuyurum = (d) => S.rol === 'hoca' && d.yazar_id != null && d.yazar_id === HOCA.hocaId();
   const duyuruSatir = (d) => `
-    <div class="duyuru" data-duyuru tabindex="0" role="button" aria-expanded="false">
+    <div class="duyuru" data-duyuru="${d.id}" tabindex="0" role="button" aria-expanded="false">
       <span class="dot" style="background:${esc(d.renk)}"></span>
-      <b>${esc(d.baslik)}</b>
+      <b>${d.ders ? `<span class="duyuru-ders">${esc(d.ders.kod)}</span>` : ''}${esc(d.baslik)}</b>
       <time>${fmtTarih(d.tarih, { saat: false })}</time>
-      <div class="detay"><span class="rozet" style="margin-right:6px">${esc(d.kategori)}</span>${esc(d.icerik)}</div>
+      <div class="detay">
+        <span class="rozet" style="margin-right:6px">${esc(d.kategori)}</span><span class="duyuru-metin">${esc(d.icerik)}</span>
+        ${d.yazar || benimDuyurum(d) ? `<div class="duyuru-alt">
+          ${d.yazar ? `<span><i class="fa-solid fa-user-pen"></i> ${esc(hocaAd(d.yazar))}${d.ders ? ` · yalnızca ${esc(d.ders.kod)} öğrencilerine` : ''}</span>` : ''}
+          ${benimDuyurum(d) ? `<button type="button" class="link-btn kirmizi-link" data-duyuru-sil="${d.id}"><i class="fa-regular fa-trash-can"></i> Sil</button>` : ''}
+        </div>` : ''}
+      </div>
     </div>`;
+
+  /* ---------- Öğretim üyesi: duyuru yayınlama / silme ---------- */
+  const DUYURU_KATEGORI = ['Akademik', 'Sınav', 'Etkinlik', 'Kampüs', 'Kariyer', 'Genel'];
+  function duyuruYayinla() {
+    const dersler = HOCA.duyuruDersleri();
+    const g = modalAc('Duyuru Yayınla', 'fa-solid fa-bullhorn', `
+      <form id="f-duyuru">
+        <label class="alan"><span>Kime</span>
+          <select class="girdi" name="hedef">
+            <option value="">Tüm öğrenciler (genel duyuru)</option>
+            ${dersler.map((d) => `<option value="${d.id}">${esc(d.kod)} · ${esc(d.ad)} öğrencileri</option>`).join('')}
+          </select></label>
+        <label class="alan"><span>Kategori</span>
+          <select class="girdi" name="kategori">${DUYURU_KATEGORI.map((k) => `<option>${k}</option>`).join('')}</select></label>
+        <label class="alan"><span>Başlık</span><div class="girdi"><i class="fa-solid fa-heading"></i><input name="baslik" maxlength="150" required autocomplete="off"></div></label>
+        <label class="alan"><span>İçerik</span><textarea class="girdi" name="icerik" rows="6" maxlength="3000" required></textarea>
+          <small class="soluk" id="duyuru-sayac">0 / 3000</small></label>
+        <div class="hata" id="duyuru-hata" hidden></div>
+        <button class="btn birincil genis"><i class="fa-solid fa-paper-plane"></i> Yayınla</button>
+      </form>`);
+    const f = $('#f-duyuru', g);
+    f.icerik.addEventListener('input', () => { $('#duyuru-sayac', g).textContent = `${f.icerik.value.length} / 3000`; });
+    setTimeout(() => f.baslik.focus(), 50);
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const h = $('#duyuru-hata', g);
+      const hata = (m) => { h.textContent = m; h.hidden = false; };
+      const baslik = f.baslik.value.trim(), icerik = f.icerik.value.trim();
+      if (baslik.length < 3) return hata('Başlık en az 3 karakter olmalı.');
+      if (icerik.length < 3) return hata('İçerik en az 3 karakter olmalı.');
+      const btn = $('button', f); btn.disabled = true;
+      const { error } = await sb.from('duyurular').insert({ baslik, icerik, kategori: f.kategori.value, ders_id: f.hedef.value ? +f.hedef.value : null });
+      btn.disabled = false;
+      if (error) return hata(supabaseHata(error, 'Duyuru yayınlanamadı.'));
+      modalKapat();
+      try { await duyurulariYukle(); } catch { /* realtime yine getirir */ }
+      S.duyuruFiltre = 'Tümü';
+      duyurulariTazele();
+      toast('Duyuru yayınlandı.');
+    };
+  }
+  async function duyuruSil(id) {
+    const d = S.duyurular.find((x) => x.id === id);
+    if (!d) return;
+    const ok = await onayla({ baslik: 'Duyuruyu sil', mesaj: `<b>${esc(d.baslik)}</b> duyurusu herkesten kaldırılacak. Bu işlem geri alınamaz.`, evet: 'Sil', tehlike: true, ikon: 'fa-regular fa-trash-can' });
+    if (!ok) return;
+    const { data, error } = await sb.from('duyurular').delete().eq('id', id).select('id');
+    if (error || !data?.length) { toast(error ? supabaseHata(error, 'Duyuru silinemedi.') : 'Bu duyuruyu silme yetkiniz yok.'); return; }
+    S.duyurular = S.duyurular.filter((x) => x.id !== id);
+    duyurulariTazele();
+    toast('Duyuru silindi.');
+  }
 
   async function yemekMini() {
     const el = $('#mini-yemek');
@@ -710,12 +884,16 @@
   /* ---------------- DUYURULAR (iki rolde ortak) ---------------- */
   function duyurularSayfa() {
     const kategoriler = ['Tümü', ...new Set(S.duyurular.map((d) => d.kategori))];
+    if (!kategoriler.includes(S.duyuruFiltre)) S.duyuruFiltre = 'Tümü';
     const liste = S.duyurular.filter((d) => S.duyuruFiltre === 'Tümü' || d.kategori === S.duyuruFiltre);
     $('#icerik').innerHTML = `
       <section class="kart panel">
         <div class="panel-baslik">
           <h2><span class="ikon-kutu"><i class="fa-solid fa-bullhorn"></i></span> Duyurular</h2>
-          <div class="filtreler">${kategoriler.map((k) => `<button data-filtre="${esc(k)}" class="${k === S.duyuruFiltre ? 'aktif' : ''}">${esc(k)}</button>`).join('')}</div>
+          <div class="duyuru-arac">
+            <div class="filtreler">${kategoriler.map((k) => `<button data-filtre="${esc(k)}" class="${k === S.duyuruFiltre ? 'aktif' : ''}">${esc(k)}</button>`).join('')}</div>
+            ${S.rol === 'hoca' ? '<button class="btn birincil kucuk" data-duyuru-yayinla><i class="fa-solid fa-plus"></i> Duyuru Yayınla</button>' : ''}
+          </div>
         </div>
         <div class="duyuru-liste kademeli">${liste.map(duyuruSatir).join('') || '<p class="bos">Bu kategoride duyuru yok.</p>'}</div>
       </section>`;
@@ -1384,6 +1562,7 @@
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notlar' }, notlarDegisti)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bakiyeler', filter: `ogrenci_id=eq.${S.ogr.id}` }, bakiyeDegisti)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'ders_kayit_talepleri', filter: `ogrenci_id=eq.${S.ogr.id}` }, kayitTalebiDegisti)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'duyurular' }, duyuruDegisti)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'not_itirazlari', filter: `ogrenci_id=eq.${S.ogr.id}` }, (p) => {
         if (['Kabul', 'Ret'].includes(p.new.durum)) toast(`Not itirazın sonuçlandı: ${p.new.durum === 'Kabul' ? 'kabul edildi' : 'reddedildi'}.`);
         notlarDegisti();
@@ -1430,8 +1609,8 @@
         const { p1, p2 } = e.target;
         const h = $('#parola-hata');
         const hata = (m) => { h.textContent = m; h.hidden = false; };
-        if (p1.value.length < 8 || !/[a-zA-ZğüşöçıİĞÜŞÖÇ]/.test(p1.value) || !/\d/.test(p1.value)) return hata('Parola en az 8 karakter olmalı ve harf ile rakam içermelidir.');
-        if (p1.value !== p2.value) return hata('Parolalar eşleşmiyor.');
+        const sorun = parolaHatasi(p1.value, p2.value);
+        if (sorun) return hata(sorun);
         const btn = $('button', e.target); btn.disabled = true;
         const { error } = await sb.auth.updateUser({ password: p1.value });
         btn.disabled = false;
@@ -1628,7 +1807,7 @@
     sb, C, AKTIF, HARFLER, GUNLER, RENKLER, $, $$, esc, pad, trUp, harfNotu, harfRozet, fmtNot, fmtTarih, isoGun, hocaAd,
     toast, modalAc, modalKapat, onayla, supabaseHata, histogram, duyuruKarti, duyurularSayfa, programCiz, mesajlarHtml,
     animasyonlar, csvIndir, cip, sayi, sekme: () => S.sekme, sekmeAc,
-    KAYIT_DURUM, GUN_KISA, oturumlar, oturumMetni, derslikMetni, cakismalar, donemAcik,
+    KAYIT_DURUM, GUN_KISA, oturumlar, oturumMetni, derslikMetni, cakismalar, donemAcik, duyuruDegisti,
   });
   const rol = () => (S.rol === 'hoca' ? HOCA : OGRENCI);
 
@@ -1652,6 +1831,10 @@
     if (devam) { devamsizlikRaporu(+devam.dataset.devam); return; }
     const itiraz = e.target.closest('[data-itiraz-not]');
     if (itiraz) { ISLEMLER.itiraz(+itiraz.dataset.itirazNot); return; }
+    const yayinla = e.target.closest('[data-duyuru-yayinla]');
+    if (yayinla && S.rol === 'hoca') { duyuruYayinla(); return; }
+    const sil = e.target.closest('[data-duyuru-sil]');
+    if (sil) { duyuruSil(+sil.dataset.duyuruSil); return; }
     const duyuru = e.target.closest('[data-duyuru]');
     if (duyuru) { duyuru.classList.toggle('acik'); duyuru.setAttribute('aria-expanded', String(duyuru.classList.contains('acik'))); }
   });
@@ -1749,13 +1932,27 @@
   havaDurumu();
   setInterval(havaDurumu, 15 * 60 * 1000);
 
-  sb.auth.onAuthStateChange((olay) => {
+  // Şifre yenileme bağlantısıyla mı gelindi? (adres Supabase tarafından temizlenmeden önce okunur)
+  const adres = new URLSearchParams(location.search);
+  const hashParam = new URLSearchParams(location.hash.slice(1));
+  let kurtarma = adres.has(SIFRE_YENILE) || hashParam.get('type') === 'recovery';
+  const baglantiHatasi = hashParam.get('error_code') || adres.get('error_code');
+
+  sb.auth.onAuthStateChange((olay, session) => {
     if (olay === 'SIGNED_OUT' && !$('#uygulama').hidden) girisGoster();
+    if (olay === 'PASSWORD_RECOVERY' && session) {
+      kurtarma = true;
+      setTimeout(() => { if (!$('#f-yeni-sifre') && $('#uygulama').hidden) yeniSifreGoster(session); }, 0);
+    }
   });
 
   (async () => {
     const { data: { session } } = await sb.auth.getSession();
+    if (kurtarma && session) { if (!$('#f-yeni-sifre')) yeniSifreGoster(session); return; }
     if (session) await paneliAc(session);
-    else girisGoster();
+    else {
+      girisGoster();
+      if (kurtarma || baglantiHatasi) girisHata('Şifre yenileme bağlantısının süresi dolmuş ya da daha önce kullanılmış. "Şifremi unuttum" ile yenisini iste.');
+    }
   })();
 })();

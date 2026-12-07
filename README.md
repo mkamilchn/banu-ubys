@@ -77,6 +77,8 @@ Yönetim Bilişim Sistemleri (Ömer Seyfettin Uygulamalı Bilimler Fakültesi) 1
 
 Bir kullanıcı "Parola Değiştir" ekranından şifresini değiştirirse, o hesapta artık yeni şifre geçerli olur.
 
+**Şifremi unuttum:** Giriş ekranındaki bağlantı, yazılan adrese Supabase Auth üzerinden şifre yenileme e-postası gönderir. Hesabın var olup olmadığı belli edilmez. E-postadaki bağlantıyla siteye dönülünce "Yeni Şifre Belirle" penceresi açılır, şifre kaydedilince panel açılır. Süresi dolmuş bağlantıda uyarı gösterilir. Demo hesapların e-posta adresleri hayali olduğu için onlara posta gitmez. Akışı denemek için gerçek bir adresle hesap gerekir. Ayrıca Supabase panelinde **Authentication → URL Configuration** altında *Site URL* `https://banu-ubys.vercel.app` olmalı ve *Redirect URLs* listesine `https://banu-ubys.vercel.app/**` eklenmelidir. Supabase'in yerleşik e-posta servisi saatte yalnızca birkaç e-posta gönderir.
+
 ---
 
 ## Özellikler
@@ -112,7 +114,8 @@ Bir kullanıcı "Parola Değiştir" ekranından şifresini değiştirirse, o hes
 | **İtirazlar** | Bekleyen / sonuçlanan itirazlar. Kabul ederken yeni not yazılırsa öğrencinin notu da güncellenir; yanıt öğrenciye gösterilir |
 | **Danışmanlık** | Danışmanı olduğu öğrencilerle canlı sohbet, okunmamış mesaj sayacı, hazır yanıtlar, öğrencinin iletişim bilgileri ve ders bazında anlık ortalama / devamsızlık özeti |
 | **Kayıt Onay** | Danışanların ders kayıtları: Bekleyen / Onaylanan / Geri Gönderilen / Göndermeyen. Her kayıtta dersler, AKTS ve saat çakışması kontrolü. **Onayla** ya da notla **Düzeltmeye Gönder**; onayı geri alma. Karar öğrenciye sohbetten otomatik bildirilir. Kaydını göndermeyen öğrenciye tek tıkla hatırlatma. Yeni gönderimler canlı bildirim ve sekme rozetiyle gelir |
-| Ders Programı, Duyurular | Haftalık ders programı ve duyurular |
+| **Duyurular** | Öğretim üyesi **Duyuru Yayınla** ile tüm öğrencilere ya da yalnızca kendi dersinin öğrencilerine duyuru yazar (kategori, başlık, içerik). Kendi duyurularını silebilir. Yeni duyuru öğrencilere sayfa yenilemeden, bildirimle gelir |
+| Ders Programı | Haftalık ders programı |
 | Sınıf Listesi | Dersin öğrenci listesini ve notlarını CSV olarak indirme |
 
 ---
@@ -197,6 +200,7 @@ Realtime: `bakiyeler`, `mesajlar`, `notlar`, `not_itirazlari` ve `ders_kayit_tal
 - Öğrenci yalnızca kendi kaydını, notlarını, mesajlarını ve kart hareketlerini görür; not değiştiremez, başkası adına mesaj yazamaz.
 - Öğretim üyesi yalnızca **kendi derslerindeki** ve **danışmanı olduğu** öğrencileri görür. Notları tabloya doğrudan yazamaz; yalnızca `notlari_kaydet` fonksiyonuyla ve sadece kendi derslerinin sınavlarına not girebilir. Yalnızca kendi derslerine gelen itirazları sonuçlandırabilir, yalnızca danışmanı olduğu öğrencilere mesaj yazabilir.
 - Ders kayıt tablolarına kimse doğrudan yazamaz. Öğrenci yalnızca kendi kaydını görür ve fonksiyonlarla değiştirir; danışman yalnızca kendi danışanlarının kayıtlarını görür ve onaylar. Kontenjan, aynı anda gönderen öğrenciler için satır kilidiyle korunur.
+- Duyuruyu yalnızca öğretim üyeleri yayınlar. Yazar, tarih ve renk sunucuda belirlenir. Bir hoca yalnızca kendi dersine duyuru yazabilir ve yalnızca kendi duyurusunu silebilir. Derse özel duyuruyu yalnızca o dersin öğrencileri ve hocası görür. Düzenleme yetkisi yoktur.
 - Sınıf ortalamaları öğrenciye başkalarının notları gösterilmeden yalnızca toplu istatistik olarak döner.
 - Tarayıcıdaki `publishable` anahtar herkese açık olacak şekilde tasarlanmıştır; verileri koruyan şey RLS kurallarıdır.
 - Not: Supabase güvenlik danışmanı "Leaked Password Protection" özelliğinin kapalı olduğunu bildiriyor. İstenirse panelde **Authentication → Settings** altından açılabilir (bu özellik ücretli planlarda bulunabilir).

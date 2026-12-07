@@ -1066,3 +1066,18 @@ body { -webkit-tap-highlight-color: transparent; }
   .kk-saat { display: block; color: var(--soluk); font-size: 12px; margin-top: 2px; }
   .ik-sonuc { flex-wrap: wrap; }
 }
+
+/* =========================================================
+   DUYURU YAYINLAMA (öğretim üyesi) · ŞİFREMİ UNUTTUM
+   ========================================================= */
+.duyuru-arac { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.duyuru-ders { display: inline-block; font-size: 11.5px; font-weight: 800; letter-spacing: .02em; color: var(--birincil); background: color-mix(in srgb, var(--birincil) 12%, transparent); border-radius: 6px; padding: 1px 6px; margin-right: 7px; vertical-align: 1px; }
+.duyuru-metin { white-space: pre-line; }
+.duyuru-alt { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; }
+.duyuru-alt i { margin-right: 4px; }
+.kirmizi-link { color: #e11d48 !important; }
+.giris-sifre-satir { display: flex; justify-content: flex-end; margin: -6px 0 12px; }
+.giris-sifre-satir .link-btn { font-size: 13px; }
+.sifirla-not { font-size: 13px; line-height: 1.55; }
+.basari { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; margin-bottom: 12px; overflow-wrap: anywhere; }
+.basari i { color: #059669; margin-right: 4px; }

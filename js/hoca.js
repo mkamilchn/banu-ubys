@@ -1073,6 +1073,7 @@ window.HocaModulu = function (U) {
         rozetleriGuncelle();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ders_kayit_talepleri' }, kayitTalebiDegisti)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'duyurular' }, U.duyuruDegisti)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'not_itirazlari' }, async () => {
         try { await itirazlariYukle(); } catch { return; }
         hero();
@@ -1174,5 +1175,7 @@ window.HocaModulu = function (U) {
     kaydedilmemis: () => H.degisiklik.size > 0,
     degisiklikVarsaSor,
     eposta: () => H.hoca?.eposta || '',
+    hocaId: () => H.hoca?.id ?? null,
+    duyuruDersleri: () => H.dersler.map((d) => ({ id: d.id, kod: d.kod, ad: d.ad })),
   };
 };
