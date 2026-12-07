@@ -1290,6 +1290,27 @@
   const oturumMetni = (d) => oturumlar(d).map((s) => `${GUN_KISA[s.gun - 1]} ${s.baslangic.slice(0, 5)}–${s.bitis.slice(0, 5)}`).join(', ');
   const derslikMetni = (d) => [...new Set(oturumlar(d).map((s) => s.derslik).filter(Boolean))].join(', ') || d.ogretim_turu;
   const donemAcik = (d) => !!d && Date.now() >= new Date(d.baslangic) && Date.now() <= new Date(d.bitis);
+  const donemBaslamadi = (d) => !!d && Date.now() < new Date(d.baslangic);
+  const gunKaldi = (t) => Math.max(0, Math.ceil((new Date(t) - Date.now()) / 864e5));
+  // Kayıt dönemi henüz başlamadıysa (önceki dönemin kaydı bitti) gösterilen bilgi kartı
+  function kayitBittiHtml(d, { hoca = false } = {}) {
+    const kalan = gunKaldi(d.baslangic);
+    return `
+      <section class="kart panel kayit-bitti">
+        <div class="kb-ikon"><i class="fa-solid fa-calendar-check"></i></div>
+        <h2>Ders kaydı sona erdi</h2>
+        <p>${esc(AKTIF)} dönemi ders kayıtları tamamlandı. ${hoca ? 'Danışanlarınızın' : ''} <b>${esc(d.donem)}</b> dönemi ders kayıtları Bahar döneminin başında alınacaktır.</p>
+        <div class="kb-tarih">
+          <div><small>Kayıt başlangıcı</small><b>${fmtTarih(d.baslangic)}</b></div>
+          <div class="kb-ok"><i class="fa-solid fa-arrow-right"></i></div>
+          <div><small>Son gün</small><b>${fmtTarih(d.bitis)}</b></div>
+        </div>
+        <span class="rozet mavi kb-kalan"><i class="fa-regular fa-hourglass-half"></i> Kayıtların başlamasına ${kalan} gün var</span>
+        <p class="soluk kucuk">${hoca
+          ? `Kayıtlar açıldığında danışanlarınızın gönderdiği kayıtlar bu ekranda onayınıza gelecek. Dönem yükü: ${d.min_akts}–${d.max_akts} AKTS.`
+          : `Kayıtlar açıldığında zorunlu derslerin otomatik seçilecek; ${d.min_akts}–${d.max_akts} AKTS olacak şekilde seçmeli derslerini ekleyip danışman onayına göndereceksin.`}</p>
+      </section>`;
+  }
   // Seçilen dersler arasındaki saat çakışmaları (her ders çifti için ilk çakışan oturum)
   function cakismalar(dersler) {
     const out = [];
@@ -1346,6 +1367,7 @@
 
   function dersKaydiCiz() {
     const d = K.donem;
+    if (donemBaslamadi(d)) { $('#icerik').innerHTML = kayitBittiHtml(d) + gecmisKayitHtml(); return; }
     if (!d || !K.dersler.length) {
       $('#icerik').innerHTML = `<section class="kart panel"><div class="panel-baslik"><h2><span class="ikon-kutu"><i class="fa-solid fa-list-check"></i></span> Ders Kaydı</h2></div>
         <p class="bos"><i class="fa-regular fa-calendar-xmark fa-2x"></i><br>Şu an açık bir ders kayıt dönemi yok.</p></section>${gecmisKayitHtml()}`;
@@ -1921,7 +1943,7 @@
     sb, C, AKTIF, HARFLER, GUNLER, RENKLER, $, $$, esc, pad, trUp, harfNotu, harfRozet, fmtNot, fmtTarih, isoGun, hocaAd,
     toast, modalAc, modalKapat, onayla, supabaseHata, histogram, duyuruKarti, duyurularSayfa, programCiz, mesajlarHtml,
     animasyonlar, csvIndir, cip, sayi, sekme: () => S.sekme, sekmeAc,
-    KAYIT_DURUM, GUN_KISA, oturumlar, oturumMetni, derslikMetni, cakismalar, donemAcik, duyuruDegisti,
+    KAYIT_DURUM, GUN_KISA, oturumlar, oturumMetni, derslikMetni, cakismalar, donemAcik, donemBaslamadi, kayitBittiHtml, duyuruDegisti,
   });
   const rol = () => (S.rol === 'hoca' ? HOCA : OGRENCI);
 

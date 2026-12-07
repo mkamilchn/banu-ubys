@@ -105,7 +105,7 @@ E-posta yönteminde yazılan adrese Supabase Auth üzerinden şifre yenileme e-p
 | Sohbet | Danışmanla **Supabase Realtime** üzerinden canlı sohbet |
 | Not İtiraz | Nota itiraz gönderme, durumunu ve öğretim üyesinin yanıtını takip |
 | Canlı not güncellemesi | Öğretim üyesi not girince öğrencinin ekranı kendiliğinden yenilenir ve bildirim çıkar |
-| **Ders Kaydı** | 2026-2027 Bahar dönemi ders seçimi. Zorunlu dersler kilitli gelir, seçmeliler eklenir. Canlı AKTS çubuğu (30–35 AKTS), saat çakışması ve kontenjan uyarıları, haftalık görünüm. Seçimler taslak olarak otomatik kaydedilir; hazır olunca **danışman onayına gönderilir**, gerekirse onaydan geri çekilir. Danışman onaylayınca ya da düzeltme isteyince ekran canlı güncellenir. Altında yürüyen dönemin onaylı kaydı durur |
+| **Ders Kaydı** | Güz dönemi kaydı bittiği için şu an **"Ders kaydı sona erdi"** kartı görünür: Bahar kayıtlarının tarihi (1–12 Şubat 2027) ve kaç gün kaldığı yazar, altında Güz döneminin onaylı kaydı durur. Kayıt dönemi açılınca 2026-2027 Bahar dönemi ders seçimi yapılır. Zorunlu dersler kilitli gelir, seçmeliler eklenir. Canlı AKTS çubuğu (30–35 AKTS), saat çakışması ve kontenjan uyarıları, haftalık görünüm. Seçimler taslak olarak otomatik kaydedilir; hazır olunca **danışman onayına gönderilir**, gerekirse onaydan geri çekilir. Danışman onaylayınca ya da düzeltme isteyince ekran canlı güncellenir. Altında yürüyen dönemin onaylı kaydı durur |
 | Diğer | Duyurular, İletişim Güncelle, Parola Değiştir, Yemek Menüsü, Kart Para Yükleme (demo), Kütüphane, Wi-Fi, Öğrenci Belgesi |
 
 **Öğretim üyesi ekranları**
@@ -143,7 +143,7 @@ Proje: **banu-ubys** (`https://xuksvjqcnofgbmvqtfrr.supabase.co`). Migration'lar
 | `kart_hareketleri` | Kart hareket geçmişi (tutar, açıklama, işlem sonrası kalan bakiye) | – |
 | `yemek_menusu` | BANÜ'nün gerçek Aralık 2026 menüsü: günde 6 kalem ve kalorileri (`yemekler` jsonb), toplam kalori, öğün ücreti (55 ₺) | 23 |
 | `duyurular` | Duyurular | 9 |
-| `kayit_donemleri` | Ders kayıt dönemi: tarih aralığı, en az / en çok AKTS (2026-2027 Bahar: 1 Aralık 2026 – 19 Şubat 2027, 30–35 AKTS) | 1 |
+| `kayit_donemleri` | Ders kayıt dönemi: tarih aralığı, en az / en çok AKTS (2026-2027 Bahar: 1–12 Şubat 2027, 30–35 AKTS) | 1 |
 | `mufredat` | Bölüm müfredatı: hangi bölüm hangi dersi zorunlu / seçmeli alır | 51 |
 | `ders_kayit_talepleri` | Öğrencinin dönemlik ders kaydı: Taslak → Onay Bekliyor → Onaylandı / Reddedildi, danışman notu, tarihler | – |
 | `ders_kayit_secimleri` | Kayıt talebindeki dersler | – |
@@ -192,6 +192,7 @@ select bakiye_eksilt(55, '202601001', 'Yemekhane - Öğle yemeği'); -- 55 ₺ d
 Realtime: `bakiyeler`, `mesajlar`, `notlar`, `not_itirazlari` ve `ders_kayit_talepleri` tablolarındaki değişiklikler ekranlara canlı yansır.
 
 ### Ders kaydı (demo verisi)
+- Bahar kayıt dönemi 1–12 Şubat 2027'dir; o tarihe kadar öğrenci ve danışman ekranlarında "Ders kaydı sona erdi" yazar ve kayıt yapılamaz. Akışı bugün denemek için SQL Editor'de dönemi açın: `update kayit_donemleri set baslangic = now() where donem = '2026-2027 Bahar';` (geri almak için: `update kayit_donemleri set baslangic = '2027-02-01 09:00+03' where donem = '2026-2027 Bahar';`).
 - Her bölümün bahar müfredatında zorunlu dersler toplam 26 AKTS, 4 seçmeli ders (4'er AKTS) vardır; dönem yükü 30–35 AKTS olmalıdır.
 - Seçmelilerden birinin kontenjanı doludur, birinde son 1 yer kalmıştır, biri de zorunlu bir dersle aynı saattedir (çakışma kontrolünü denemek için).
 - Her bölümün 002–007 numaralı öğrencileri kaydını göndermiş (bir kısmı onaylı), 008 taslakta, 010'un kaydı danışmanı tarafından düzeltmeye gönderilmiştir. **001 ve 009 numaralı öğrencilerin kaydı boştur**; akışı baştan denemek için örneğin `202601001` (danışmanı Prof. Dr. Selim KARAKAYA) ile girilebilir.

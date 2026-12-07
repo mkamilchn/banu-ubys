@@ -133,7 +133,8 @@ window.HocaModulu = function (U) {
     const d = await sb.from('kayit_donemleri').select('*').order('baslangic', { ascending: false }).limit(1).maybeSingle();
     if (d.error) throw d.error;
     H.kayitDonemi = d.data;
-    if (!d.data || !H.danisanlar.length) { H.talepler = []; return; }
+    // Kayıt dönemi başlamadıysa (önceki dönemin kaydı bitti) onaylanacak talep yoktur
+    if (!d.data || !H.danisanlar.length || U.donemBaslamadi(d.data)) { H.talepler = []; return; }
     const [t, m] = await Promise.all([
       sb.from('ders_kayit_talepleri')
         .select('*, secimler:ders_kayit_secimleri(ders:dersler(id, kod, ad, akts, kredi, ogretim_turu, gun, baslangic, bitis, derslik, saatler:ders_saatleri(gun, baslangic, bitis, derslik)))')
@@ -712,7 +713,7 @@ window.HocaModulu = function (U) {
   };
 
   function kayitMini() {
-    if (!H.danisanlar.length || !H.kayitDonemi) return '';
+    if (!H.danisanlar.length || !H.kayitDonemi || U.donemBaslamadi(H.kayitDonemi)) return '';
     const b = bekleyenKayitlar();
     const onayli = H.talepler.filter((t) => t.durum === 'Onaylandı').length;
     return `
@@ -731,6 +732,7 @@ window.HocaModulu = function (U) {
 
   function kayitOnaySayfa() {
     const d = H.kayitDonemi;
+    if (H.danisanlar.length && U.donemBaslamadi(d)) { $('#icerik').innerHTML = U.kayitBittiHtml(d, { hoca: true }); return; }
     if (!H.danisanlar.length || !d) {
       $('#icerik').innerHTML = `<section class="kart panel"><p class="bos"><i class="fa-solid fa-list-check fa-2x"></i><br>${!d ? 'Şu an açık bir ders kayıt dönemi yok.'
         : 'Danışmanı olduğunuz öğrenci bulunmuyor.<br><small>Ders kayıtlarını öğrencinin danışmanı onaylar.</small>'}</p></section>`;
